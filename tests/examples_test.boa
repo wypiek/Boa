@@ -1,0 +1,27 @@
+# The examples do what they say.
+
+use test: check
+use files
+use system
+
+fn output(name, input = "")
+    feed = "printf '{input}' | " if input else ""
+    result = system.try_run("{feed}\"{system.program()}\" examples/{name}.boa 2>&1")
+    check(result.code, 0)
+    if result.code != 0
+        say result.output
+    return result.output
+
+check(output("hello"), "Hello, world!\n")
+check(output("fizzbuzz").lines().skip(9).first(3), ["Buzz", "11", "Fizz"])
+check(output("pets").lines().first(3), ["Rex says woof!", "Rex eats the bone. Hunger: 4", "Rex brings back the stick."])
+check(output("life").lines().first(3), [".#..................", "..#.................", "###................."])
+check("README.md has" in output("words"))
+
+if system.platform() != "windows"
+    check("teenager in 3 years" in output("greeting", `Sam\n10\n`))
+    check("You got it in" in output("guess", (1 to 100).join(`\n`) + `\n`))
+    if not files.exists("todo.json")
+        said = output("todo", `add buy milk\ndone 1\ndone 7\nclear\nquit\n`)
+        check("1. [x] buy milk" in said and "nothing at position 6" in said and said.trim().ends_with(">"))
+        files.delete("todo.json")

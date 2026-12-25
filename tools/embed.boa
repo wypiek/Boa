@@ -1,0 +1,24 @@
+# embed - writes the standard library into a C file, so that the finished
+# `boa` is a single program that needs nothing else.
+#
+#     boa tools/embed.boa build/library.c lib
+
+use files
+use system
+
+output, folder = system.args()
+code = ["/* Made by tools/embed.boa from {folder}/. Do not edit. */\n#include \"boa.h\"\n"]
+table = []
+
+for i, name in files.names(folder).filter(n => n.ends_with(".boa"))
+    source = files.read(files.join(folder, name)).replace("\r\n", "\n")
+    code.add("static const char source_{i}[] = \{")
+    for row in source.bytes().chunks(32)
+        code.add(row.join(",") + ",")
+    code.add("0};")
+    table.add("    \{\"{name.trim_end(".boa")}\", source_{i}},")
+
+code.add("\nconst LibFile boa_lib_files[] = \{")
+code.add_all(table)
+code.add("    \{0, 0},\n};")
+files.write_lines(output, code)

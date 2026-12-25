@@ -1,0 +1,144 @@
+# try, catch, finally and fail.
+
+use test: check, check_fails
+use boa
+
+fn attempt(action)
+    try
+        return action()
+    catch err is MathError
+        return "math: {err}"
+    catch err is Error
+        return "other: {err.message}"
+    finally
+        log.add("tidied")
+
+log = []
+check(attempt(() => 5), 5)
+check(attempt(() => 1 / 0), "math: You can't divide by zero.")
+check(attempt(() => [][0]).starts_with("other"))
+check(log, ["tidied"] * 3)
+
+class NotFound(what) is Error("I can't find {what}")
+class Missing is NotFound
+
+fn lookup(what)
+    fail NotFound(what)
+try
+    lookup("socks")
+catch err
+    check(err is NotFound and err is Error)
+    check(err.what, "socks")
+    check(text(err), "I can't find socks")
+    check(err.line, 26)
+
+check_fails(() => lookup("x"), NotFound)
+try
+    fail Missing("hat")
+catch err is NotFound
+    check(err is Missing)
+
+# Errors nobody catches here carry on outwards.
+order = []
+try
+    try
+        fail "inner"
+    catch err is MathError
+        order.add("wrong")
+    finally
+        order.add("finally")
+catch err
+    order.add(err.message)
+check(order, ["finally", "inner"])
+
+# Failing again keeps the first place.
+try
+    try
+        fail "first"
+    catch err
+        fail err
+catch err
+    check(err.line, 57)
+
+# finally runs however the block is left.
+trail = []
+fn leave_early()
+    for i in 1 to 5
+        try
+            if i == 2: skip
+            if i == 4: stop
+            trail.add(i)
+        finally
+            trail.add("f{i}")
+    try
+        return "returned"
+    finally
+        trail.add("end")
+check(leave_early(), "returned")
+check(trail, [1, "f1", "f2", 3, "f3", "f4", "end"])
+
+fn nested()
+    try
+        try
+            return 1
+        finally
+            trail.add("a")
+    finally
+        trail.add("b")
+trail = []
+check(nested(), 1)
+check(trail, ["a", "b"])
+
+fn replaced()
+    try
+        fail "lost"
+    finally
+        return "kept"
+check(replaced(), "kept")
+
+fn catch_in_loop()
+    good = 0
+    for item in ["1", "x", "3"]
+        try
+            good += number(item)
+        catch
+            skip
+    return good
+check(catch_in_loop(), 4)
+
+# Errors can cross library functions and callbacks.
+fn boom(x)
+    fail "boom {x}"
+try
+    [1, 2].map(boom)
+catch err
+    check(err.message, "boom 1")
+try
+    [3, 1].sorted(x => boom(x))
+catch err
+    check(err.message, "boom 3")
+
+class Prickly
+    fn text()
+        fail "ouch"
+    fn ==(other)
+        fail "no touching"
+check_fails(() => "{Prickly()}", Error, "ouch")
+check_fails(() => [Prickly()] == [1], Error, "no touching")
+check_fails(() => 1 in [Prickly()], Error, "no touching")
+
+fn forever(n)
+    return forever(n + 1)
+check_fails(() => forever(1), RecursionError, "forever")
+class Loop
+    fn length()
+        return len(self)
+check_fails(() => len(Loop()), RecursionError)
+
+check_fails(() => boa.run("fail 5"), TypeError)
+check_fails(() => boa.run("say x\nx = 1"), NameError, "no value yet")
+
+score = 0
+fn forgot()
+    score = score + 1
+check_fails(forgot, NameError, "outer score")

@@ -1,0 +1,97 @@
+# files - reading, writing and finding files
+#
+#     use files
+#     files.write("notes.txt", "Hello!")
+#     say files.read("notes.txt")
+
+use _files
+use _files: read, write, append, read_bytes, write_bytes, copy, delete
+
+# The lines of a file, without their line endings.
+fn lines(path)
+    return read(path).lines()
+
+fn write_lines(path, lines)
+    write(path, lines.map(line => "{line}\n").join())
+
+fn exists(path)
+    return _files.kind(path) is not none
+
+fn is_folder(path)
+    return _files.kind(path) == "folder"
+
+fn is_file(path)
+    return _files.kind(path) == "file"
+
+# How many bytes a file takes up.
+fn size(path)
+    return _files.info(path)[0]
+
+# When a file last changed, in seconds. See `use time`.
+fn changed(path)
+    return _files.info(path)[1]
+
+# The names of everything in a folder, in order.
+fn names(folder = ".")
+    return _files.list(folder).sorted()
+
+# The paths of all files in a folder and the folders inside it.
+fn all(folder = ".")
+    found = []
+    for name in names(folder)
+        path = name if folder == "." else join(folder, name)
+        if is_folder(path)
+            found.add_all(all(path))
+        else
+            found.add(path)
+    return found
+
+# Makes a folder, and any folders it needs to be in.
+fn make_folder(path)
+    if is_folder(path)
+        return
+    above = folder_of(path)
+    if above != "." and not exists(above)
+        make_folder(above)
+    _files.make_folder(path)
+
+fn move(from, to)
+    _files.rename(from, to)
+
+# The folder the program is running in.
+fn here()
+    return _files.folder()
+
+# ------------------------------------------------------ taking paths apart
+
+# join("photos", "cat.png") is "photos/cat.png"
+fn join(parts...)
+    result = ""
+    for part in parts
+        if part == ""
+            skip
+        if part.starts_with("/") or result == ""
+            result = part
+        else if result.ends_with("/")
+            result += part
+        else
+            result += "/" + part
+    return result
+
+# name_of("photos/cat.png") is "cat.png"
+fn name_of(path)
+    return path.replace("\\", "/").split("/")[-1]
+
+# folder_of("photos/cat.png") is "photos"
+fn folder_of(path)
+    parts = path.replace("\\", "/").split("/")
+    if len(parts) == 1
+        return "."
+    return parts.first(len(parts) - 1).join("/") or "/"
+
+# ending_of("photos/cat.png") is ".png"
+fn ending_of(path)
+    parts = name_of(path).split(".")
+    if len(parts) == 1 or (len(parts) == 2 and parts[0] == "")
+        return ""
+    return "." + parts[-1]

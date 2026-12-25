@@ -1,0 +1,5 @@
+use helper
+use parts.axle: speed
+
+fn turn()
+    return "{helper.greeting("wheel")} at {speed}"

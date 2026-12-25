@@ -1,0 +1,161 @@
+# time - clocks, dates and waiting
+#
+#     use time
+#     say time.today()
+#     time.wait(2)
+
+use _sys
+
+day_names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+month_names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+# Pauses the program for some seconds.
+fn wait(seconds)
+    _sys.sleep(seconds)
+
+# Seconds since the start of 1970, the way computers count time.
+fn seconds()
+    return _sys.now()
+
+# Runs something and says how many seconds it took.
+fn measure(action)
+    start = _sys.clock()
+    action()
+    return _sys.clock() - start
+
+# The date and time right now, where you are.
+fn now()
+    moment = _sys.now()
+    return from_seconds(moment + _sys.utc_offset(moment // 1))
+
+# Just the date.
+fn today()
+    moment = now()
+    return Date(moment.year, moment.month, moment.day)
+
+fn is_leap_year(year)
+    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+
+fn days_in_month(year, month)
+    if month == 2
+        return 29 if is_leap_year(year) else 28
+    return 30 if month in [4, 6, 9, 11] else 31
+
+class Date
+    fn init(year, month, day, hour = 0, minute = 0, second = 0)
+        if not (1 <= month <= 12)
+            fail ValueError("There is no month {month}.")
+        if not (1 <= day <= days_in_month(year, month))
+            fail ValueError("{month_names[month - 1]} {year} has no day {day}.")
+        if not (0 <= hour < 24 and 0 <= minute < 60 and 0 <= second < 60)
+            fail ValueError("There is no time {hour}:{minute}:{second}.")
+        self.year = year
+        self.month = month
+        self.day = day
+        self.hour = hour
+        self.minute = minute
+        self.second = second
+
+    fn text()
+        date = "{self.year}-{_two(self.month)}-{_two(self.day)}"
+        if self.hour == 0 and self.minute == 0 and self.second == 0
+            return date
+        return "{date} {_two(self.hour)}:{_two(self.minute)}:{_two(self.second // 1)}"
+
+    # Whole days since the start of 1970.
+    fn days()
+        # Counting years from March puts the odd day out, 29 February, last.
+        year = self.year - (1 if self.month <= 2 else 0)
+        era = year // 400
+        year_of_era = year - era * 400
+        day_of_year = (153 * ((self.month + 9) % 12) + 2) // 5 + self.day - 1
+        return era * 146097 + year_of_era * 365 + year_of_era // 4 - year_of_era // 100 + day_of_year - 719468
+
+    fn seconds()
+        return ((self.days() * 24 + self.hour) * 60 + self.minute) * 60 + self.second
+
+    # "Monday", "Tuesday", ...
+    fn day_name()
+        return day_names[(self.days() + 3) % 7]
+
+    fn month_name()
+        return month_names[self.month - 1]
+
+    fn add_days(count)
+        return from_seconds(self.seconds() + count * 86400)
+
+    fn add_months(count)
+        months = self.year * 12 + self.month - 1 + count
+        year = months // 12
+        month = months % 12 + 1
+        return Date(year, month, min(self.day, days_in_month(year, month)), self.hour, self.minute, self.second)
+
+    # How many days until another date; negative if it has passed.
+    fn days_until(other)
+        return other.days() - self.days()
+
+    # format("D MONTH YEAR") is "9 April 2026". It knows YEAR, MONTH, DAY,
+    # MM, M, DD, D, hh, mm and ss.
+    fn format(pattern)
+        return _format(self, pattern)
+
+    fn ==(other)
+        return other is Date and self.seconds() == other.seconds()
+
+    fn <(other)
+        return self.seconds() < other.seconds()
+
+# The date that is some seconds after the start of 1970.
+fn from_seconds(total)
+    days = total // 86400
+    left = total - days * 86400
+    z = days + 719468
+    era = z // 146097
+    day_of_era = z - era * 146097
+    year_of_era = (day_of_era - day_of_era // 1460 + day_of_era // 36524 - day_of_era // 146096) // 365
+    day_of_year = day_of_era - (365 * year_of_era + year_of_era // 4 - year_of_era // 100)
+    m = (5 * day_of_year + 2) // 153
+    month = m + 3 if m < 10 else m - 9
+    year = year_of_era + era * 400 + (1 if month <= 2 else 0)
+    return Date(year, month, day_of_year - (153 * m + 2) // 5 + 1, left // 3600, left % 3600 // 60, left % 60)
+
+# read_date("2026-04-09") or read_date("2026-04-09 18:30")
+fn read_date(source)
+    parts = source.trim().replace("T", " ").split(" ")
+    try
+        date = [number(part) for part in parts[0].split("-")]
+        clock = [number(part) for part in parts[1].split(":")] if len(parts) > 1 else []
+    catch
+        fail ValueError("I can't read \"{source}\" as a date. Write it like 2026-04-09.")
+    if len(date) != 3 or len(clock) > 3 or len(parts) > 2
+        fail ValueError("I can't read \"{source}\" as a date. Write it like 2026-04-09.")
+    return Date(date..., clock...)
+
+fn _two(n)
+    return text(n).pad_left(2, "0")
+
+fn _format(date, pattern)
+    values = {
+        YEAR: date.year,
+        MONTH: date.month_name(),
+        DAY: date.day_name(),
+        MM: _two(date.month),
+        M: date.month,
+        DD: _two(date.day),
+        D: date.day,
+        hh: _two(date.hour),
+        mm: _two(date.minute),
+        ss: _two(date.second // 1),
+    }
+    result = []
+    i = 0
+    while i < len(pattern)
+        rest = pattern.skip(i)
+        found = values.keys().find_where(key => rest.starts_with(key))
+        if found is none
+            result.add(pattern[i])
+            i += 1
+        else
+            result.add(values[found])
+            i += len(found)
+    return result.join()

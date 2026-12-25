@@ -1,0 +1,59 @@
+# base64 - writing any data using only plain letters and digits
+#
+#     use base64
+#     say base64.encode("Hello")
+
+_letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+# Takes text or a list of bytes.
+fn encode(data)
+    bytes = data.bytes() if data is text else data
+    parts = []
+    for group in bytes.chunks(3)
+        n = group[0] * 65536 + (group[1] * 256 if len(group) > 1 else 0) + (group[2] if len(group) > 2 else 0)
+        parts.add(_letters[n // 262144])
+        parts.add(_letters[n // 4096 % 64])
+        parts.add(_letters[n // 64 % 64] if len(group) > 1 else "=")
+        parts.add(_letters[n % 64] if len(group) > 2 else "=")
+    return parts.join()
+
+# Gives back the text that was encoded.
+fn decode(source)
+    return text_from_bytes(decode_bytes(source))
+
+fn decode_bytes(source)
+    values = []
+    for c in source.replace("=", "").replace("\n", "").replace("\r", "")
+        value = _letters.find(c)
+        if value is none
+            fail ValueError("\"{c}\" can't be part of base64 text.")
+        values.add(value)
+    bytes = []
+    for group in values.chunks(4)
+        if len(group) == 1
+            fail ValueError("This base64 text is cut short.")
+        n = 0
+        for i in 0 to 3
+            n = n * 64 + (group[i] if i < len(group) else 0)
+        bytes.add_all([n // 65536, n // 256 % 256, n % 256].first(len(group) - 1))
+    return bytes
+
+# Turns UTF-8 bytes into text.
+fn text_from_bytes(bytes)
+    result = []
+    i = 0
+    while i < len(bytes)
+        first = bytes[i]
+        more = 0 if first < 0x80 else 1 if 0xC2 <= first < 0xE0 else 2 if 0xE0 <= first < 0xF0 else 3 if 0xF0 <= first < 0xF5 else none
+        if more is none or i + more >= len(bytes)
+            fail ValueError("These bytes aren't text.")
+        value = first if more == 0 else first % (64 // 2 ** more)
+        for k in 1 to more
+            if bytes[i + k] // 64 != 2
+                fail ValueError("These bytes aren't text.")
+            value = value * 64 + bytes[i + k] % 64
+        if value < [0, 0x80, 0x800, 0x10000][more]
+            fail ValueError("These bytes aren't text.")
+        result.add(char(value))
+        i += more + 1
+    return result.join()

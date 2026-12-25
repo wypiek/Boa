@@ -1,0 +1,454 @@
+# prelude.boa - everything a program can use without `use`.
+#
+# The core provides the built-in types and a handful of functions on them.
+# The rest of the language's everyday tools are written here, in Boa.
+
+
+# ------------------------------------------------------------------ errors
+
+class Error(message)
+    line = none
+    file = none
+    trace = none
+
+    fn text()
+        return "{self.message}"
+
+class SyntaxError is Error
+class TypeError is Error
+class ValueError is Error
+class NameError is Error
+class IndexError is Error
+class KeyError is Error
+class MathError is Error
+class FileError is Error
+class InputError is Error
+class RecursionError is Error
+class CheckError is Error
+
+
+# --------------------------------------------------------------- functions
+
+# Asks until the answer is a number.
+fn ask_number(question = "")
+    repeat
+        answer = ask question
+        try
+            return number(answer)
+        catch err is ValueError
+            say "Please type a number, like 42."
+
+# Asks until the answer is yes or no.
+fn ask_yes_no(question = "")
+    repeat
+        answer = (ask question).trim().lower()
+        if answer in ["yes", "y"]
+            return yes
+        if answer in ["no", "n"]
+            return no
+        say "Please type yes or no."
+
+# min(3, 1, 2), or min(numbers)
+fn min(values...)
+    return _pick("min", values, (a, b) => a < b)
+
+fn max(values...)
+    return _pick("max", values, (a, b) => b < a)
+
+fn _pick(name, values, better)
+    if len(values) == 1
+        values = list(values[0])
+    if len(values) == 0
+        fail ValueError("{name}() needs at least one value.")
+    best = values[0]
+    for value in values
+        if better(value, best)
+            best = value
+    return best
+
+fn sum(values)
+    total = 0
+    first = yes
+    for value in values
+        if first
+            total = value
+            first = no
+        else
+            total = total + value
+    return total
+
+# zip([1, 2], ["a", "b"]) is [[1, "a"], [2, "b"]]
+fn zip(lists...)
+    lists = [list(l) for l in lists]
+    if not lists
+        return []
+    rows = min([len(l) for l in lists])
+    return [[l[i] for l in lists] for i in 0 to rows - 1]
+
+
+# -------------------------------------------------------------------- lists
+
+extend list
+    fn copy()
+        return self.slice(0)
+
+    # ------------------------------------------ making a new list from this one
+
+    # Changes every item: [1, 2].map(x => x * 2) is [2, 4]
+    fn map(change)
+        return [change(item) for item in self]
+
+    # Keeps the items that pass a test: numbers.filter(n => n > 10)
+    fn filter(test)
+        return [item for item in self if test(item)]
+
+    # A sorted copy. To sort by something else: names.sorted(name => len(name))
+    fn sorted(by = none)
+        keys = self if by is none else self.map(by)
+        fast = _sort(self, keys)
+        if fast is not none
+            return fast
+        pairs = _merge_sort(zip(keys, self))
+        return [pair[1] for pair in pairs]
+
+    fn reversed()
+        return self.copy().reverse()
+
+    fn unique()
+        result = []
+        seen = {}
+        for item in self
+            if item is number or item is text
+                if item not in seen
+                    seen[item] = yes
+                    result.add(item)
+            else if item not in result
+                result.add(item)
+        return result
+
+    fn first(count = none)
+        if count is none
+            if not self
+                fail IndexError("An empty list has no first item.")
+            return self[0]
+        return self.slice(0, max(count, 0))
+
+    fn last(count = none)
+        if count is none
+            if not self
+                fail IndexError("An empty list has no last item.")
+            return self[-1]
+        return self.slice(len(self) - max(count, 0))
+
+    # Everything after the first few items.
+    fn skip(count)
+        return self.slice(max(count, 0))
+
+    # Splits into smaller lists: [1, 2, 3].chunks(2) is [[1, 2], [3]]
+    fn chunks(size)
+        if size < 1
+            fail ValueError("chunks() needs a size of at least 1.")
+        if not self
+            return []
+        return [self.slice(i, i + size) for i in 0 to len(self) - 1 by size]
+
+    # Puts lists inside this one end to end: [[1], [2, 3]] is [1, 2, 3]
+    fn flat()
+        result = []
+        for item in self
+            if item is list
+                result.add_all(item)
+            else
+                result.add(item)
+        return result
+
+    # ------------------------------------------------ changing this list itself
+
+    fn sort(by = none)
+        result = self.sorted(by)
+        self.clear()
+        self.add_all(result)
+        return self
+
+    # ------------------------------------------------------- looking through it
+
+    fn each(action)
+        for item in self
+            action(item)
+
+    fn any(test = none)
+        for item in self
+            if item if test is none else test(item)
+                return yes
+        return no
+
+    fn all(test = none)
+        for item in self
+            if not (item if test is none else test(item))
+                return no
+        return yes
+
+    fn count(wanted)
+        total = 0
+        for item in self
+            matches = wanted(item) if wanted is function else item == wanted
+            if matches
+                total += 1
+        return total
+
+    # The first item that passes a test, or none.
+    fn find_where(test)
+        for item in self
+            if test(item)
+                return item
+        return none
+
+    # Combines everything into one value: [1, 2, 3].reduce((a, b) => a + b)
+    fn reduce(combine, start = none)
+        items = self
+        if start is none
+            if not self
+                fail ValueError("reduce() on an empty list needs a starting value.")
+            start = self[0]
+            items = self.slice(1)
+        for item in items
+            start = combine(start, item)
+        return start
+
+    # Groups items into a map: words.group_by(word => word[0])
+    fn group_by(key)
+        groups = {}
+        for item in self
+            name = key(item)
+            if name not in groups
+                groups[name] = []
+            groups[name].add(item)
+        return groups
+
+    # How many times each item appears: "hello".chars().tally()
+    fn tally()
+        counts = {}
+        for item in self
+            counts[item] = counts.get(item, 0) + 1
+        return counts
+
+    fn sum()
+        return sum(self)
+
+    fn min()
+        return min(self)
+
+    fn max()
+        return max(self)
+
+# Sorts [key, item] pairs whose keys the fast built-in sort can't compare.
+fn _merge_sort(pairs)
+    if len(pairs) < 2
+        return pairs
+    middle = len(pairs) // 2
+    left = _merge_sort(pairs.slice(0, middle))
+    right = _merge_sort(pairs.slice(middle))
+    result = []
+    l = 0
+    r = 0
+    while l < len(left) and r < len(right)
+        if right[r][0] < left[l][0]
+            result.add(right[r])
+            r += 1
+        else
+            result.add(left[l])
+            l += 1
+    result.add_all(left.slice(l))
+    result.add_all(right.slice(r))
+    return result
+
+
+# --------------------------------------------------------------------- maps
+
+extend map
+    fn copy()
+        return map(self)
+
+    # [[key, value], ...]
+    fn pairs()
+        return [[key, value] for key, value in self]
+
+    # A new map with another one's values added: defaults.merge(settings)
+    fn merge(other)
+        result = self.copy()
+        for key, value in other
+            result[key] = value
+        return result
+
+    # Changes every value: prices.map(price => price * 2)
+    fn map(change)
+        result = {}
+        for key, value in self
+            result[key] = change(value)
+        return result
+
+    # Keeps the entries that pass a test: ages.filter((name, age) => age > 17)
+    fn filter(test)
+        result = {}
+        for key, value in self
+            if test(key, value)
+                result[key] = value
+        return result
+
+    # Swaps keys and values around.
+    fn flipped()
+        result = {}
+        for key, value in self
+            result[value] = key
+        return result
+
+    # A copy in key order, or ordered by a function of key and value.
+    fn sorted(by = (key, value) => key)
+        pairs = self.pairs().sorted(pair => by(pair[0], pair[1]))
+        return map(pairs)
+
+
+# ------------------------------------------------------------------- ranges
+
+# A range can do most of what a list of the same numbers could.
+extend _range
+    fn any(test = none)
+        return list(self).any(test)
+
+    fn all(test = none)
+        return list(self).all(test)
+
+    fn count(wanted)
+        return list(self).count(wanted)
+
+    fn find_where(test)
+        return list(self).find_where(test)
+
+    fn reduce(combine, start = none)
+        return list(self).reduce(combine, start)
+
+    fn reversed()
+        return list(self).reverse()
+
+    fn join(between = "")
+        return list(self).join(between)
+
+    fn map(change)
+        return [change(i) for i in self]
+
+    fn filter(test)
+        return [i for i in self if test(i)]
+
+    fn each(action)
+        for i in self
+            action(i)
+
+    fn sum()
+        return sum(self)
+
+
+# --------------------------------------------------------------------- text
+
+extend text
+    fn chars()
+        return list(self)
+
+    fn lines()
+        if self == ""
+            return []
+        result = self.replace("\r\n", "\n").split("\n")
+        if result[-1] == ""
+            result.pop()
+        return result
+
+    fn words()
+        return self.split()
+
+    fn reversed()
+        return self.chars().reverse().join()
+
+    # How many times a piece of text appears in this one.
+    fn count(part)
+        return len(self.split(part)) - 1 if part else len(self) + 1
+
+    fn first(count = 1)
+        return self.slice(0, max(count, 0))
+
+    fn last(count = 1)
+        return self.slice(len(self) - max(count, 0))
+
+    fn skip(count)
+        return self.slice(max(count, 0))
+
+    # "hello world" becomes "Hello world"
+    fn capitalize()
+        return self.first().upper() + self.skip(1).lower()
+
+    # "hello world" becomes "Hello World"
+    fn title()
+        return self.split(" ").map(word => word.first().upper() + word.skip(1).lower()).join(" ")
+
+    # Lines text up: "7".pad_left(3) is "  7" and "7".pad_left(3, "0") is "007"
+    fn pad_left(width, with = " ")
+        return _padding(self, width, with) + self
+
+    fn pad_right(width, with = " ")
+        return self + _padding(self, width, with)
+
+    fn center(width, with = " ")
+        left = (width - len(self)) // 2
+        return self.pad_left(len(self) + max(left, 0), with).pad_right(width, with)
+
+    fn trim_start(part = none)
+        if part is none
+            i = 0
+            while i < len(self) and self[i].is_space()
+                i += 1
+            return self.skip(i)
+        return self.skip(len(part)) if self.starts_with(part) else self
+
+    fn trim_end(part = none)
+        if part is none
+            i = len(self)
+            while i > 0 and self[i - 1].is_space()
+                i -= 1
+            return self.first(i)
+        return self.first(len(self) - len(part)) if self.ends_with(part) else self
+
+    fn find_all(part)
+        found = []
+        at = self.find(part)
+        while at is not none
+            found.add(at)
+            at = self.find(part, at + 1)
+        return found
+
+    # Is every character a digit, a letter, or a space?
+    fn is_digits()
+        return self != "" and self.chars().all(c => "0" <= c <= "9")
+
+    fn is_letters()
+        return self != "" and self.chars().all(c => c.lower() != c.upper() or c in "ßªº")
+
+    fn is_space()
+        return self != "" and self.trim() == ""
+
+    # Could number(...) read this?
+    fn is_number()
+        try
+            number(self)
+            return yes
+        catch
+            return no
+
+    fn map(change)
+        return self.chars().map(change).join()
+
+    fn filter(test)
+        return self.chars().filter(test).join()
+
+fn _padding(value, width, with)
+    if with == ""
+        fail ValueError("Padding needs at least one character.")
+    missing = max(width - len(value), 0)
+    return (with * (missing // len(with) + 1)).first(missing)

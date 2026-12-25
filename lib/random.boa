@@ -1,0 +1,60 @@
+# random - dice, shuffles and surprises
+#
+#     use random
+#     say random.whole(1, 6)
+
+use _random
+
+# A whole number between two others, including both.
+fn whole(low, high)
+    if low % 1 != 0 or high % 1 != 0
+        fail ValueError("random.whole() needs whole numbers.")
+    if low > high
+        low, high = high, low
+    return low + _random.below(high - low + 1)
+
+# A number from 0 up to 1, or between two others.
+fn fraction(low = 0, high = 1)
+    return low + (high - low) * _random.fraction()
+
+# yes about this often: chance(0.25) is yes one time in four.
+fn chance(likelihood = 0.5)
+    return _random.fraction() < likelihood
+
+# One item from a list, a piece of text or a range.
+fn pick(items)
+    if len(items) == 0
+        fail ValueError("There's nothing to pick from.")
+    if items is map
+        items = items.keys()
+    return items[_random.below(len(items))]
+
+# Several different items.
+fn sample(items, count)
+    if count > len(items)
+        fail ValueError("I can't pick {count} different items out of {len(items)}.")
+    return shuffled(items).first(count)
+
+fn shuffled(items)
+    return shuffle(list(items))
+
+# Mixes up a list itself.
+fn shuffle(items)
+    for i in len(items) - 1 to 1 by -1
+        other = _random.below(i + 1)
+        items[i], items[other] = items[other], items[i]
+    return items
+
+# Makes the surprises the same every time, which helps when testing.
+fn seed(value)
+    _random.seed(value)
+
+# A number near `middle`, spread out in a bell curve.
+fn normal(middle = 0, spread = 1)
+    repeat
+        x = fraction(-1, 1)
+        y = fraction(-1, 1)
+        s = x * x + y * y
+        if 0 < s < 1
+            use _math
+            return middle + spread * x * _math.sqrt(-2 * _math.log(s) / s)

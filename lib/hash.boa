@@ -1,0 +1,72 @@
+# hash - short fingerprints of data
+#
+#     use hash
+#     say hash.sha256("Hello")
+#
+# The same data always has the same fingerprint, and changing any part of it
+# changes the whole fingerprint.
+
+use _bits: both, either, differ, left, right
+use math
+
+_limit = 2 ** 32
+
+# SHA-256 starts from the digits of square and cube roots of primes.
+fn _root_digits(count, power)
+    result = []
+    for p in math.primes(400).first(count)
+        # The whole-number root of p * 2^(32 * power) has the 32 bits we want.
+        wanted = p * _limit ** power
+        low = 0
+        high = _limit * 32
+        while low < high
+            middle = (low + high + 1) // 2
+            if middle ** power <= wanted
+                low = middle
+            else
+                high = middle - 1
+        result.add(low % _limit)
+    return result
+
+_start = _root_digits(8, 2)
+_steps = _root_digits(64, 3)
+
+fn _turn(x, places)
+    return either(right(x, places), both(left(x, 32 - places), 0xFFFFFFFF))
+
+# Takes text or a list of bytes, and gives 64 hexadecimal digits.
+fn sha256(data)
+    bytes = data.bytes() if data is text else list(data)
+    bits = len(bytes) * 8
+    bytes.add(0x80)
+    while len(bytes) % 64 != 56
+        bytes.add(0)
+    for place in 56 to 0 by -8
+        bytes.add(right(bits, place) % 256)
+
+    state = _start.copy()
+    for block in 0 to len(bytes) - 1 by 64
+        w = []
+        for i in block to block + 63 by 4
+            w.add(bytes[i] * 16777216 + bytes[i + 1] * 65536 + bytes[i + 2] * 256 + bytes[i + 3])
+        for i in 16 to 63
+            x = w[i - 15]
+            y = w[i - 2]
+            s0 = differ(differ(_turn(x, 7), _turn(x, 18)), right(x, 3))
+            s1 = differ(differ(_turn(y, 17), _turn(y, 19)), right(y, 10))
+            w.add((w[i - 16] + s0 + w[i - 7] + s1) % _limit)
+        a, b, c, d, e, f, g, h = state
+        for i in 0 to 63
+            s1 = differ(differ(_turn(e, 6), _turn(e, 11)), _turn(e, 25))
+            choice = differ(both(e, f), both(0xFFFFFFFF - e, g))
+            t1 = h + s1 + choice + _steps[i] + w[i]
+            s0 = differ(differ(_turn(a, 2), _turn(a, 13)), _turn(a, 22))
+            majority = differ(differ(both(a, b), both(a, c)), both(b, c))
+            h, g, f = g, f, e
+            e = (d + t1) % _limit
+            d, c, b = c, b, a
+            a = (t1 + s0 + majority) % _limit
+        state = zip(state, [a, b, c, d, e, f, g, h]).map(pair => (pair[0] + pair[1]) % _limit)
+
+    use bits: hex
+    return state.map(part => hex(part).pad_left(8, "0")).join()

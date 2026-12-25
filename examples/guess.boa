@@ -1,0 +1,18 @@
+# A guessing game.
+
+use random
+
+secret = random.whole(1, 100)
+say "I'm thinking of a number from 1 to 100."
+
+guesses = 0
+repeat
+    guess = ask_number("Your guess: ")
+    guesses += 1
+    if guess < secret
+        say "Higher!"
+    else if guess > secret
+        say "Lower!"
+    else
+        say "Yes! You got it in {guesses} guesses."
+        stop

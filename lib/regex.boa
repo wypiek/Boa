@@ -1,0 +1,360 @@
+# regex - finding patterns in text
+#
+#     use regex
+#     say regex.find_all(`\d+`, "3 cats, 12 dogs")
+#
+# A pattern is made of:
+#     .           any character except a new line
+#     \d \w \s    a digit, a letter or digit, a space (\D \W \S: anything else)
+#     [abc] [a-z] one of these characters, and [^abc] anything but these
+#     * + ? {2,5} the part before it: any number of times, at least once,
+#                 maybe once, 2 to 5 times; a ? after it means as few as possible
+#     ^ $ \b      the start, the end, the edge of a word
+#     (...)       a group to pick out, or (?:...) just to keep together
+#     a|b         one or the other
+
+class Match(text, start, groups)
+    fn end()
+        return self.start + len(self.text)
+
+# The first place a pattern matches, or none.
+fn find(pattern, source, start = 0)
+    return compile(pattern).find(source, start)
+
+# The text of every match. When the pattern has groups, the groups instead.
+fn find_all(pattern, source)
+    result = []
+    for match in compile(pattern).all(source)
+        if not match.groups
+            result.add(match.text)
+        else
+            result.add(match.groups[0] if len(match.groups) == 1 else match.groups)
+    return result
+
+# Does the whole text fit the pattern?
+fn matches(pattern, source)
+    return compile("^(?:{pattern})$").find(source) is not none
+
+# Replaces every match with text, or with what a function makes of the match.
+fn replace(pattern, source, with)
+    result = []
+    last = 0
+    for match in compile(pattern).all(source)
+        result.add(source.slice(last, match.start))
+        result.add(with(match) if with is function else with)
+        last = match.end()
+    result.add(source.skip(last))
+    return result.join()
+
+# Splits text wherever the pattern matches.
+fn split(pattern, source)
+    result = []
+    last = 0
+    for match in compile(pattern).all(source)
+        if match.text == ""
+            skip
+        result.add(source.slice(last, match.start))
+        last = match.end()
+    result.add(source.skip(last))
+    return result
+
+_compiled = {}
+
+# Gets a pattern ready. The others here do this for you.
+fn compile(pattern)
+    if pattern is Pattern
+        return pattern
+    if pattern not in _compiled
+        if len(_compiled) > 200
+            _compiled.clear()
+        _compiled[pattern] = Pattern(pattern)
+    return _compiled[pattern]
+
+class Pattern
+    fn init(source)
+        parser = _Parser(source)
+        self.source = source
+        self._tree = parser.choice()
+        self._groups = parser.groups
+        if parser.at < len(source)
+            fail ValueError("The pattern {source} has a ) with no ( before it.")
+
+    fn find(source, start = 0)
+        return self._find(list(source), start)
+
+    fn all(source)
+        result = []
+        chars = list(source)
+        at = 0
+        while at <= len(chars)
+            match = self._find(chars, at)
+            if match is none
+                stop
+            result.add(match)
+            at = match.end() if match.text else match.start + 1
+        return result
+
+    fn _find(chars, start)
+        for at in start to len(chars)
+            groups = [none] * self._groups
+            finish = _match(self._tree, chars, at, groups, i => i)
+            if finish is not none
+                return Match(chars.slice(at, finish).join(), at, groups.map(g => none if g is none else chars.slice(g[0], g[1]).join()))
+        return none
+
+    fn text()
+        return "Pattern({self.source})"
+
+# Each kind of node tries to match at position i, then asks `next` whether
+# the rest of the pattern fits from there. The result is where the whole match
+# ends, or none, in which case the node tries its next possibility.
+fn _match(node, chars, i, groups, next)
+    kind = node.kind
+    if kind == "one"
+        return next(i + 1) if i < len(chars) and node.test(chars[i]) else none
+
+    if kind == "all"
+        return _match_from(node.parts, 0, chars, i, groups, next)
+
+    if kind == "choice"
+        for option in node.options
+            finish = _match(option, chars, i, groups, next)
+            if finish is not none
+                return finish
+        return none
+
+    if kind == "repeat"
+        if node.part.kind == "one"
+            return _match_run(node, chars, i, next)
+        return _match_repeat(node, chars, i, groups, next, 0)
+
+    if kind == "group"
+        before = groups[node.number]
+        fn finished(at)
+            old = groups[node.number]
+            groups[node.number] = [i, at]
+            finish = next(at)
+            if finish is none
+                groups[node.number] = old
+            return finish
+        finish = _match(node.part, chars, i, groups, finished)
+        if finish is none
+            groups[node.number] = before
+        return finish
+
+    fits = no
+    if kind == "start"
+        fits = i == 0
+    else if kind == "end"
+        fits = i == len(chars)
+    else
+        fits = (i > 0 and _is_word(chars[i - 1])) != (i < len(chars) and _is_word(chars[i]))
+        if kind == "not edge"
+            fits = not fits
+    return next(i) if fits else none
+
+fn _match_from(parts, n, chars, i, groups, next)
+    if n == len(parts)
+        return next(i)
+    return _match(parts[n], chars, i, groups, at => _match_from(parts, n + 1, chars, at, groups, next))
+
+# Repeating a single character needs no recursion, so long text is fine.
+fn _match_run(node, chars, i, next)
+    test = node.part.test
+    most = len(chars) - i
+    if node.most is not none
+        most = min(most, node.most)
+    if node.lazy
+        count = 0
+        repeat
+            if count >= node.least
+                finish = next(i + count)
+                if finish is not none
+                    return finish
+            if count >= most or not test(chars[i + count])
+                return none
+            count += 1
+    count = 0
+    while count < most and test(chars[i + count])
+        count += 1
+    while count >= node.least
+        finish = next(i + count)
+        if finish is not none
+            return finish
+        count -= 1
+    return none
+
+fn _match_repeat(node, chars, i, groups, next, count)
+    fn again()
+        if node.most is not none and count >= node.most
+            return none
+        # Matching nothing over and over would never end.
+        return _match(node.part, chars, i, groups, at => none if at == i and count >= node.least else _match_repeat(node, chars, at, groups, next, count + 1))
+    if count < node.least
+        return again()
+    if node.lazy
+        finish = next(i)
+        return again() if finish is none else finish
+    finish = again()
+    return next(i) if finish is none else finish
+
+fn _is_digit(c)
+    return "0" <= c <= "9"
+
+fn _is_word(c)
+    return c == "_" or _is_digit(c) or c.lower() != c.upper()
+
+fn _is_space(c)
+    return c.is_space()
+
+_classes = {
+    d: _is_digit, D: c => not _is_digit(c),
+    w: _is_word, W: c => not _is_word(c),
+    s: _is_space, S: c => not _is_space(c),
+}
+
+class _Parser(source)
+    at = 0
+    groups = 0
+
+    fn peek()
+        return self.source[self.at] if self.at < len(self.source) else ""
+
+    fn take()
+        c = self.peek()
+        self.at += 1
+        return c
+
+    fn wrong(message)
+        fail ValueError("The pattern {self.source} {message}.")
+
+    fn choice()
+        options = [self.sequence()]
+        while self.peek() == "|"
+            self.at += 1
+            options.add(self.sequence())
+        return options[0] if len(options) == 1 else {kind: "choice", options: options}
+
+    fn sequence()
+        parts = []
+        while self.peek() not in ["", "|", ")"]
+            parts.add(self.repeated(self.single()))
+        return parts[0] if len(parts) == 1 else {kind: "all", parts: parts}
+
+    fn repeated(part)
+        repeat
+            c = self.peek()
+            least = 0
+            most = none
+            if c == "+"
+                least = 1
+            else if c == "?"
+                most = 1
+            else if c == "\{" and self.counts() is not none
+                least, most = self.counts()
+                self.at = self.source.find("}", self.at)
+            else if c != "*"
+                return part
+            if part.kind in ["start", "end", "edge", "not edge"]
+                self.wrong("repeats something that has no length")
+            self.at += 1
+            lazy = self.peek() == "?"
+            if lazy
+                self.at += 1
+            part = {kind: "repeat", part: part, least: least, most: most, lazy: lazy}
+
+    # Reads {2}, {2,} or {2,5} without moving; anything else is plain text.
+    fn counts()
+        close = self.source.find("}", self.at)
+        if close is none
+            return none
+        ends = self.source.slice(self.at + 1, close).split(",")
+        if len(ends) > 2 or not ends[0].is_digits()
+            return none
+        least = number(ends[0])
+        if len(ends) == 1
+            return [least, least]
+        if ends[1] == ""
+            return [least, none]
+        if not ends[1].is_digits()
+            return none
+        if number(ends[1]) < least
+            self.wrong("has its numbers in \{ } the wrong way round")
+        return [least, number(ends[1])]
+
+    fn single()
+        c = self.take()
+        if c == "."
+            return {kind: "one", test: c => c != "\n"}
+        if c == "^"
+            return {kind: "start"}
+        if c == "$"
+            return {kind: "end"}
+        if c == "["
+            return {kind: "one", test: self.set()}
+        if c == "("
+            return self.group()
+        if c in "*+?"
+            self.wrong("has a {c} with nothing before it")
+        if c != "\\"
+            return {kind: "one", test: x => x == c}
+        c = self.take()
+        if c == "b"
+            return {kind: "edge"}
+        if c == "B"
+            return {kind: "not edge"}
+        return {kind: "one", test: self.escaped(c)}
+
+    fn escaped(c)
+        if c == ""
+            self.wrong("ends with a lone \\")
+        if c in _classes
+            return _classes[c]
+        wanted = {n: "\n", t: "\t", r: "\r"}.get(c, c)
+        return x => x == wanted
+
+    fn group()
+        number = none
+        if self.source.slice(self.at, self.at + 2) == "?:"
+            self.at += 2
+        else if self.peek() == "?"
+            self.wrong("uses a kind of group I don't know")
+        else
+            number = self.groups
+            self.groups += 1
+        part = self.choice()
+        if self.take() != ")"
+            self.wrong("has a ( that is never closed")
+        return part if number is none else {kind: "group", number: number, part: part}
+
+    fn set()
+        opposite = self.peek() == "^"
+        if opposite
+            self.at += 1
+        tests = []
+        first = yes
+        while first or self.peek() != "]"
+            first = no
+            c = self.take()
+            if c == ""
+                self.wrong("has a [ that is never closed")
+            if c == "\\"
+                tests.add(self.escaped(self.take()))
+                skip
+            if self.peek() == "-" and self.source.slice(self.at + 1, self.at + 2) not in ["]", ""]
+                self.at += 1
+                tests.add(self.between(c, self.take()))
+            else
+                tests.add(self.exactly(c))
+        self.at += 1
+        if opposite
+            return c => not tests.any(test => test(c))
+        return c => tests.any(test => test(c))
+
+    fn exactly(c)
+        return x => x == c
+
+    fn between(low, high)
+        if high < low
+            self.wrong("has {low}-{high} the wrong way round")
+        return x => low <= x <= high

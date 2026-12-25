@@ -1,0 +1,40 @@
+# A to-do list that remembers things in a file.
+
+use files
+use json
+
+path = "todo.json"
+tasks = json.read(files.read(path)) if files.exists(path) else []
+
+fn show()
+    if not tasks
+        say "Nothing to do!"
+    for i, task in tasks
+        say "{i + 1}. [{"x" if task.done else " "}] {task.name}"
+
+fn pick(words)
+    i = number(words[1]) - 1
+    if i < 0
+        fail "Tasks are numbered from 1."
+    return tasks[i]
+
+say "Type: add <task>, done <number>, clear, or quit."
+repeat
+    show()
+    words = (ask "> ").words()
+    if not words
+        skip
+    try
+        if words[0] == "add"
+            tasks.add({name: words.skip(1).join(" "), done: no})
+        else if words[0] == "done"
+            pick(words).done = yes
+        else if words[0] == "clear"
+            tasks = tasks.filter(task => not task.done)
+        else if words[0] == "quit"
+            stop
+        else
+            say "I don't know \"{words[0]}\"."
+        files.write(path, json.write(tasks, 2))
+    catch err
+        say "That didn't work: {err}"

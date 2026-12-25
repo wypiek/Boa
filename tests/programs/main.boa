@@ -1,0 +1,10 @@
+# Used by command_test.boa: a program in several files.
+use helper
+use helper: greeting as hello
+use parts.wheel
+use system
+use math as m
+
+say hello("Sam"), helper.count(), helper.count()
+say wheel.turn(), m.sqrt(9)
+say system.args()

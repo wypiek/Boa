@@ -1,0 +1,177 @@
+# math - numbers beyond + - * /
+#
+#     use math
+#     say math.sqrt(16)
+
+use _math
+use _math: sin, cos, tan, asin, acos, atan, atan2, exp, floor
+
+pi = 3.141592653589793
+e = 2.718281828459045
+infinity = _math.infinity()
+
+# Exact for perfect squares, however large.
+fn sqrt(x)
+    root = _math.sqrt(x)
+    if x > 9007199254740992 and x // 1 == x
+        whole = whole_root(x // 1)
+        return whole if whole * whole == x else root
+    return root
+
+# The whole part of a square root: whole_root(10) is 3
+fn whole_root(n)
+    if n < 0
+        fail MathError("A negative number has no square root.")
+    if n < 2
+        return n
+    guess = 1
+    while guess * guess <= n
+        guess *= 2
+    repeat
+        better = (guess + n // guess) // 2
+        if better >= guess
+            return guess
+        guess = better
+
+fn ceil(x)
+    return -floor(-x)
+
+# The part before the decimal point.
+fn whole(x)
+    return ceil(x) if x < 0 else floor(x)
+
+# log(100, 10) is 2; without a base it is the natural logarithm.
+fn log(x, base = none)
+    if base is none
+        return _math.log(x)
+    if base == 10
+        return _math.log10(x)
+    if base == 2
+        return _math.log2(x)
+    return _math.log(x) / _math.log(base)
+
+fn degrees(radians)
+    return radians * 180 / pi
+
+fn radians(degrees)
+    return degrees * pi / 180
+
+# The length of the long side of a right-angled triangle.
+fn hypot(a, b)
+    return _math.sqrt(a * a + b * b)
+
+fn sign(x)
+    return 0 if x == 0 else 1 if x > 0 else -1
+
+# Keeps x between two limits.
+fn clamp(x, low, high)
+    return min(max(x, low), high)
+
+# Are two numbers equal, give or take rounding?
+fn close(a, b, within = 0.000000001)
+    return a == b or abs(a - b) <= within * max(abs(a), abs(b), 1)
+
+# The largest number that divides both.
+fn gcd(a, b)
+    a, b = abs(a), abs(b)
+    while b != 0
+        a, b = b, a % b
+    return a
+
+# The smallest number both divide.
+fn lcm(a, b)
+    if a == 0 or b == 0
+        return 0
+    return abs(a * b) // gcd(a, b)
+
+# 5 factorial is 5 * 4 * 3 * 2 * 1
+fn factorial(n)
+    _check_count("factorial", n)
+    result = 1
+    for i in 2 to n
+        result *= i
+    return result
+
+# How many ways there are to pick k things out of n.
+fn choose(n, k)
+    _check_count("choose", n)
+    _check_count("choose", k)
+    if k > n
+        return 0
+    result = 1
+    for i in 1 to min(k, n - k)
+        result = result * (n - i + 1) // i
+    return result
+
+fn is_prime(n)
+    if n < 2 or n % 1 != 0
+        return no
+    for p in [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]
+        if n % p == 0
+            return n == p
+    if n < 1369
+        return yes
+    # Miller-Rabin; these bases are proven to be enough up to 3.3 * 10^24.
+    d = n - 1
+    halvings = 0
+    while d % 2 == 0
+        d //= 2
+        halvings += 1
+    for base in [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41]
+        if n > base and _passes(base, d, halvings, n) == no
+            return no
+    return yes
+
+fn _passes(base, d, halvings, n)
+    x = power_mod(base, d, n)
+    if x == 1 or x == n - 1
+        return yes
+    repeat halvings - 1
+        x = x * x % n
+        if x == n - 1
+            return yes
+    return no
+
+# base ** power % modulus, without the huge number in between.
+fn power_mod(base, power, modulus)
+    if power < 0
+        fail MathError("power_mod() needs a power of 0 or more.")
+    result = 1 % modulus
+    base = base % modulus
+    while power > 0
+        if power % 2 == 1
+            result = result * base % modulus
+        base = base * base % modulus
+        power //= 2
+    return result
+
+# All the primes up to n.
+fn primes(n)
+    if n < 2
+        return []
+    maybe = [yes] * (n + 1)
+    found = []
+    for i in 2 to n
+        if maybe[i]
+            found.add(i)
+            for multiple in i * i to n by i
+                maybe[multiple] = no
+    return found
+
+# factors(12) is [2, 2, 3]
+fn factors(n)
+    _check_count("factors", n)
+    result = []
+    p = 2
+    while p * p <= n
+        while n % p == 0
+            result.add(p)
+            n //= p
+        p += 1 if p == 2 else 2
+    if n > 1
+        result.add(n)
+    return result
+
+fn _check_count(name, n)
+    if n is not number or n < 0 or n % 1 != 0
+        fail MathError("{name}() needs whole numbers of 0 or more.")

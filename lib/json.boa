@@ -1,0 +1,238 @@
+# json - reading and writing JSON, the format most programs share data in
+#
+#     use json
+#     person = json.read(`{"name": "Sam", "age": 12}`)
+#     say person.name
+#     say json.write(person)
+
+class JsonError is ValueError
+
+# Turns JSON text into maps, lists, text and numbers.
+fn read(source)
+    if source is not text
+        fail TypeError("json.read() needs text.")
+    reader = _Reader(source)
+    value = reader.value(0)
+    reader.space()
+    if reader.at < len(reader.chars)
+        reader.wrong("the end")
+    return value
+
+# Turns a value into JSON text. With an indent, it is spread over lines.
+fn write(value, indent = 0)
+    parts = []
+    _write(value, parts, " " * indent, "\n" if indent else "", 0)
+    return parts.join()
+
+_escapes = {"n": "\n", "t": "\t", "r": "\r", "b": "\u{8}", "f": "\u{c}", "/": "/", "\\": "\\", "\"": "\""}
+
+class _Reader(source)
+    at = 0
+    chars = []
+
+    # Called once, because looking at a list is quicker than at text.
+    fn prepare()
+        if not self.chars
+            self.chars = list(self.source)
+
+    fn space()
+        self.prepare()
+        while self.at < len(self.chars) and self.chars[self.at] in " \t\n\r"
+            self.at += 1
+
+    fn peek()
+        return self.chars[self.at] if self.at < len(self.chars) else ""
+
+    fn wrong(wanted)
+        found = self.peek()
+        line = 1 + self.chars.slice(0, self.at).count("\n")
+        what = "the text ends" if found == "" else "there is \"{found}\""
+        fail JsonError("This isn't proper JSON: on line {line} I expected {wanted}, but {what}.")
+
+    fn value(depth)
+        if depth > 500
+            fail JsonError("This JSON is nested too deeply.")
+        self.space()
+        c = self.peek()
+        if c == "\{"
+            return self.map(depth)
+        if c == "["
+            return self.list(depth)
+        if c == "\""
+            return self.text()
+        if c == "t"
+            return self.word("true", yes)
+        if c == "f"
+            return self.word("false", no)
+        if c == "n"
+            return self.word("null", none)
+        if c == "-" or "0" <= c <= "9"
+            return self.number()
+        self.wrong("a value")
+
+    fn word(word, value)
+        if self.chars.slice(self.at, self.at + len(word)).join() != word
+            self.wrong(word)
+        self.at += len(word)
+        return value
+
+    fn digits()
+        start = self.at
+        while "0" <= self.peek() <= "9"
+            self.at += 1
+        if self.at == start
+            self.wrong("a digit")
+
+    fn number()
+        start = self.at
+        if self.peek() == "-"
+            self.at += 1
+        if self.peek() == "0"
+            self.at += 1
+        else
+            self.digits()
+        if self.peek() == "."
+            self.at += 1
+            self.digits()
+        if self.peek() in ["e", "E"]
+            self.at += 1
+            if self.peek() in ["+", "-"]
+                self.at += 1
+            self.digits()
+        return number(self.chars.slice(start, self.at).join())
+
+    fn text()
+        parts = []
+        self.at += 1
+        repeat
+            c = self.peek()
+            if c == "" or c < " "
+                self.wrong("a closing \"")
+            self.at += 1
+            if c == "\""
+                return parts.join()
+            if c != "\\"
+                parts.add(c)
+                skip
+            c = self.peek()
+            if c == "u"
+                parts.add(char(self.escaped_code()))
+            else if c in _escapes
+                parts.add(_escapes[c])
+                self.at += 1
+            else
+                self.wrong("an escape like \\n")
+
+    # Reads uXXXX. Characters outside the first 65536 come as two of them.
+    fn escaped_code()
+        first = self.hex()
+        if 0xDC00 <= first <= 0xDFFF
+            return 0xFFFD
+        if first < 0xD800 or first > 0xDBFF
+            return first
+        if self.chars.slice(self.at, self.at + 2) != ["\\", "u"]
+            return 0xFFFD
+        self.at += 1
+        second = self.hex()
+        if second < 0xDC00 or second > 0xDFFF
+            return 0xFFFD
+        return 0x10000 + (first - 0xD800) * 0x400 + second - 0xDC00
+
+    fn hex()
+        digits = self.chars.slice(self.at + 1, self.at + 5).join()
+        if len(digits) != 4 or not digits.chars().all(c => c.lower() in "0123456789abcdef")
+            self.wrong("four hexadecimal digits")
+        self.at += 5
+        return number("0x" + digits)
+
+    fn list(depth)
+        result = []
+        self.at += 1
+        self.space()
+        if self.peek() == "]"
+            self.at += 1
+            return result
+        repeat
+            result.add(self.value(depth + 1))
+            self.space()
+            c = self.peek()
+            if c != "," and c != "]"
+                self.wrong("a comma or ]")
+            self.at += 1
+            if c == "]"
+                return result
+
+    fn map(depth)
+        result = {}
+        self.at += 1
+        self.space()
+        if self.peek() == "}"
+            self.at += 1
+            return result
+        repeat
+            self.space()
+            if self.peek() != "\""
+                self.wrong("a name in double quotes")
+            key = self.text()
+            self.space()
+            if self.peek() != ":"
+                self.wrong("a :")
+            self.at += 1
+            result[key] = self.value(depth + 1)
+            self.space()
+            c = self.peek()
+            if c != "," and c != "}"
+                self.wrong("a comma or }")
+            self.at += 1
+            if c == "}"
+                return result
+
+fn _write(value, parts, indent, newline, depth)
+    if depth > 500
+        fail JsonError("This is nested too deeply to write as JSON. Does it contain itself?")
+    if value is none
+        parts.add("null")
+    else if value is bool
+        parts.add("true" if value else "false")
+    else if value is number
+        if value != value or abs(value) > 1.7976931348623157e308
+            fail JsonError("JSON has no way to write {value}.")
+        parts.add(text(value))
+    else if value is text
+        parts.add(_quote(value))
+    else if value is list
+        _write_all(value, parts, indent, newline, depth, "[", "]")
+    else if value is map
+        _write_all(value, parts, indent, newline, depth, "\{", "}")
+    else
+        fail JsonError("I can't write a value of type {type(value)} as JSON. Use maps, lists, text and numbers.")
+
+fn _write_all(items, parts, indent, newline, depth, before, after)
+    if not items
+        parts.add(before + after)
+        return
+    parts.add(before)
+    first = yes
+    for item in items
+        if not first
+            parts.add("," if newline else ", ")
+        first = no
+        parts.add(newline + indent * (depth + 1))
+        if items is map
+            if item is not text and item is not number
+                fail JsonError("JSON needs text as the keys of a map, not {item}.")
+            parts.add(_quote(text(item)) + ": ")
+            _write(items[item], parts, indent, newline, depth + 1)
+        else
+            _write(item, parts, indent, newline, depth + 1)
+    parts.add(newline + indent * depth + after)
+
+fn _quote(value)
+    value = value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r")
+    if value.bytes().any(b => b < 32)
+        value = value.map(c => "\\u00{_hex2(code(c))}" if c < " " else c)
+    return "\"" + value + "\""
+
+fn _hex2(n)
+    digits = "0123456789abcdef"
+    return digits[n // 16] + digits[n % 16]

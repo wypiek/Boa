@@ -1,0 +1,38 @@
+# colors - brightening up what a program says
+#
+#     use colors
+#     say colors.red("Careful!")
+
+fn _paint(code, value)
+    return "\e[{code}m{value}\e[0m"
+
+fn red(value)
+    return _paint(31, value)
+
+fn green(value)
+    return _paint(32, value)
+
+fn yellow(value)
+    return _paint(33, value)
+
+fn blue(value)
+    return _paint(34, value)
+
+fn purple(value)
+    return _paint(35, value)
+
+fn cyan(value)
+    return _paint(36, value)
+
+fn gray(value)
+    return _paint(90, value)
+
+fn bold(value)
+    return _paint(1, value)
+
+fn underline(value)
+    return _paint(4, value)
+
+# Empties the screen.
+fn clear_screen()
+    write("\e[2J\e[H")

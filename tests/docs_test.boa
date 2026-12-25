@@ -1,0 +1,32 @@
+# Every example in the documentation works, and shows what it says it shows.
+
+use test: check
+use boa
+use files
+use regex
+use system
+
+fn try_example(path, number, code)
+    err = boa.problem(code)
+    if err is not none
+        say "{path}, example {number}, line {err.line}: {err}"
+        check(no)
+        return
+    wanted = regex.find_all(`# shows (.+)`, code)
+    if not wanted
+        return
+    files.write("build/example.boa", code)
+    said = system.try_run("\"{system.program()}\" build/example.boa 2>&1").output.lines()
+    # A line in a loop is only described once, so look for each in turn.
+    for line in wanted
+        at = said.find(line.trim())
+        if at is none
+            say "{path}, example {number} should show: {line}\nIt showed: {said}"
+        check(at is not none)
+        said = said.skip(at + 1) if at is not none else said
+
+files.make_folder("build")
+for path in ["README.md", "docs/learn.md", "docs/library.md", "docs/how-boa-works.md"]
+    blocks = files.read(path).split("```boa\n").skip(1)
+    for i, block in blocks
+        try_example(path, i + 1, block.split("```")[0])

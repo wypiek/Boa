@@ -1,0 +1,135 @@
+# collections - more ways to keep things together
+#
+#     use collections: Set
+#     colours = Set(["red", "blue", "red"])
+#     say len(colours)
+
+# A bunch of different things, in no particular order. Asking whether
+# something is in it is quick, however large it gets.
+class Set
+    fn init(items = [])
+        self._items = {}
+        for item in items
+            self._items[item] = yes
+
+    # Gives yes if it wasn't there before.
+    fn add(item)
+        if item in self._items
+            return no
+        self._items[item] = yes
+        return yes
+
+    fn remove(item)
+        return self._items.remove(item)
+
+    fn has(item)
+        return item in self._items
+
+    fn length()
+        return len(self._items)
+
+    fn each()
+        return self._items.keys()
+
+    fn copy()
+        return Set(self)
+
+    # Everything in either one.
+    fn union(other)
+        return Set(self.each() + list(other))
+
+    # Only what is in both.
+    fn shared(other)
+        other = Set(other)
+        return Set([item for item in self if item in other])
+
+    # What is in this one but not in the other.
+    fn without(other)
+        other = Set(other)
+        return Set([item for item in self if item not in other])
+
+    fn is_inside(other)
+        return self.each().all(item => item in other)
+
+    fn ==(other)
+        return other is Set and len(self) == len(other) and self.is_inside(other)
+
+    fn text()
+        return "Set({self.each()})"
+
+# First in, first out. Quick at both ends, unlike a list.
+class Queue
+    fn init(items = [])
+        self._front = []
+        self._back = list(items)
+
+    fn add(item)
+        self._back.add(item)
+
+    fn add_first(item)
+        self._front.add(item)
+
+    # Takes out the item that has waited longest.
+    fn next()
+        if not self._front
+            self._front = self._back.reverse()
+            self._back = []
+        if not self._front
+            fail IndexError("This queue is empty.")
+        return self._front.pop()
+
+    fn length()
+        return len(self._front) + len(self._back)
+
+    fn each()
+        return self._front.reversed() + self._back
+
+    fn text()
+        return "Queue({self.each()})"
+
+# Always gives the smallest first, or the smallest by some measure:
+# PriorityQueue(task => task.deadline)
+class PriorityQueue
+    fn init(by = x => x)
+        self._by = by
+        self._heap = []
+
+    fn add(item)
+        heap = self._heap
+        entry = [self._by(item), item]
+        heap.add(entry)
+        i = len(heap) - 1
+        while i > 0
+            parent = (i - 1) // 2
+            if not (entry[0] < heap[parent][0])
+                stop
+            heap[i] = heap[parent]
+            i = parent
+        heap[i] = entry
+
+    fn next()
+        heap = self._heap
+        if not heap
+            fail IndexError("This queue is empty.")
+        smallest = heap[0]
+        entry = heap.pop()
+        if heap
+            i = 0
+            repeat
+                child = i * 2 + 1
+                if child >= len(heap)
+                    stop
+                if child + 1 < len(heap) and heap[child + 1][0] < heap[child][0]
+                    child += 1
+                if not (heap[child][0] < entry[0])
+                    stop
+                heap[i] = heap[child]
+                i = child
+            heap[i] = entry
+        return smallest[1]
+
+    fn length()
+        return len(self._heap)
+
+    fn text()
+        return "PriorityQueue({len(self)} items)"

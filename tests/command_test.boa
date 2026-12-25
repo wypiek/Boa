@@ -1,0 +1,66 @@
+# The `boa` command, run the way people run it.
+
+use test: check
+use boa
+use files
+use system
+
+windows = system.platform() == "windows"
+program = system.program()
+
+fn run(words, input = none)
+    before = "" if input is none else "printf '{input}' | "
+    result = system.try_run("{before}\"{program}\" {words} 2>&1")
+    return [result.code, result.output]
+
+fn says(words, wanted, code = 0, input = none)
+    got = run(words, input)
+    for piece in [wanted] if wanted is text else wanted
+        if piece not in got[1]
+            say "boa {words} said:\n{got[1]}"
+        check(piece in got[1])
+    check(got[0], code)
+
+says("version", boa.version)
+says("help", "boa check")
+says("nonsense", "don't know how", 2)
+says("missing.boa", "doesn't exist", 1)
+says("run", "Which program", 2)
+
+main = "tests/programs/main.boa"
+expected = "Hello, Sam 1 2\nHello, wheel at 7 3\n[\"one\", \"two words\"]\n"
+check(run("{main} one \"two words\""), [0, expected])
+check(run("run {main} one \"two words\""), [0, expected])
+says("tests/programs/random.boa", "4\n")
+says("tests/programs/loop_a.boa", "ab\n")
+says("tests/programs/bad_module.boa", ["bad_part.boa on line 2", "\"oops\""], 1)
+
+# Mistakes inside library functions point at the program that called them.
+says("tests/programs/crash.boa", ["before", "crash.boa on line 2", "return x / 0", "line 6 in the main program", "line 4 in outer_one"], 1)
+check("prelude" not in run("tests/programs/crash.boa")[1])
+
+says("check {main}", "looks good")
+says("check tests/programs/bad_part.boa", "oops", 1)
+
+if not windows
+    says("tests/programs/ask.boa", ["Name? ", "Please type a number", "Sam will be 13", "fine"], 0, `Sam\nold\n12\nfine\n`)
+    says("tests/programs/ask.boa", "nobody there", 1, `Sam\n`)
+
+    # Trying things out a line at a time.
+    says("", ["3\n", "\"hi\"\n", "Did you mean \"total\"", "[1, 2]\n", "loop 2"], 0,
+        `1 + 2\nx = "hi"\nx\ntotal = 5\nsay totl\nfor i in 1 to 2\n    say "loop {i}"\n\n[1,\n2]\n`)
+    says("", ["divide by zero", "still here"], 0, `1 / 0\nsay "still here"\nexit\nsay "never"\n`)
+
+# Built programs run on their own, with all their files inside.
+app = "build/test-app" + (".exe" if windows else "")
+says("build {main} {app}", "Built")
+result = system.try_run((".\\{app}".replace("/", "\\") if windows else "./{app}") + " one \"two words\"")
+check([result.code, result.output], [0, expected])
+says("build tests/programs/bad_part.boa build/test-bad", "oops", 1)
+check(files.exists("build/test-bad"), no)
+
+if files.exists("build/test-install")
+    files.delete("build/test-install")
+says("install build/test-install", "Installed")
+says("install build/test-install", "--force", 1)
+says("install build/test-install --force", "Installed")

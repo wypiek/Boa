@@ -1,0 +1,33 @@
+# system - the computer the program is running on
+#
+#     use system
+#     say system.args()
+
+use _sys
+use _sys: env, platform, exit
+
+_args = []
+
+# The words typed after the program's name.
+fn args()
+    return _args.copy()
+
+fn _set_args(args)
+    outer _args
+    _args = args
+
+# Runs another program and gives back what it said.
+fn run(command)
+    code, output = _sys.run(command)
+    if code != 0
+        fail Error("\"{command}\" failed with code {code}.")
+    return output
+
+# Like run(), but gives {code, output} instead of failing.
+fn try_run(command)
+    code, output = _sys.run(command)
+    return {code: code, output: output}
+
+# Where the program that is running lives.
+fn program()
+    return _sys.program()
