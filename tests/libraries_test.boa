@@ -1,0 +1,195 @@
+# The standard library.
+
+use test: check, check_fails
+use math
+use random
+use json
+use csv
+use files
+use time
+use stats
+use bits
+use base64
+use hash
+use regex
+use colors
+use system
+use boa
+
+# --------------------------------------------------------------------- math
+
+check(math.sqrt(16), 4)
+check(math.sqrt(10 ** 40), 10 ** 20)
+check(math.whole_root(10 ** 30 + 5), 10 ** 15)
+check_fails(() => math.sqrt(-1), MathError)
+check([math.floor(-1.5), math.ceil(-1.5), math.whole(-1.5), math.floor(2.9), math.ceil(2.1)], [-2, -1, -1, 2, 3])
+check(math.close(math.sin(math.pi / 2), 1) and math.close(math.degrees(math.pi), 180))
+check(math.close(0.1 + 0.2, 0.3) and not math.close(1, 1.001))
+check([math.log(100, 10), math.log(8, 2)], [2, 3])
+check([math.gcd(12, 18), math.gcd(-4, 6), math.lcm(4, 6), math.lcm(0, 3)], [6, 2, 12, 0])
+check([math.factorial(0), math.factorial(5), math.choose(5, 2), math.choose(2, 5)], [1, 120, 10, 0])
+check((1 to 50).filter(math.is_prime), math.primes(50))
+check(math.is_prime(2 ** 61 - 1) and not math.is_prime(2 ** 61 + 1) and not math.is_prime(3215031751))
+check(math.factors(360), [2, 2, 2, 3, 3, 5])
+check(math.power_mod(3, 200, 1000007), 3 ** 200 % 1000007)
+check([math.clamp(5, 1, 3), math.clamp(-5, 1, 3), math.sign(-3), math.hypot(3, 4)], [3, 1, -1, 5])
+check(math.infinity > 10 ** 400)
+check_fails(() => math.factorial(-1), MathError)
+
+# ------------------------------------------------------------------- random
+
+random.seed(1)
+a = [random.whole(1, 6) for i in 1 to 200]
+random.seed(1)
+check(a, [random.whole(1, 6) for i in 1 to 200])
+check(a.unique().sorted(), [1, 2, 3, 4, 5, 6])
+check((1 to 200).map(i => random.fraction(5, 6)).all(x => 5 <= x < 6))
+check(random.shuffled(1 to 50).sorted(), list(1 to 50))
+check(len(random.sample([1, 2, 3], 2).unique()), 2)
+check(random.pick(["x"]) + random.pick("y"), "xy")
+check(random.chance(1) and not random.chance(0))
+check(abs(stats.average([random.normal(10, 2) for i in 1 to 2000]) - 10) < 0.5)
+check_fails(() => random.pick([]), ValueError)
+check_fails(() => random.sample([1], 2), ValueError)
+
+# --------------------------------------------------------------------- json
+
+data = json.read(`{"name": "Sam \"S\" \u017c \ud83d\ude00\n", "n": [1, -2.5, 1e3, true, false, null], "in": {"a": {}}, "e": []}`)
+check(data.name, "Sam \"S\" ż 😀\n")
+check(data.n, [1, -2.5, 1000, yes, no, none])
+check(json.read(json.write(data)), data)
+check(json.read(json.write(data, 2)), data)
+check(json.write({a: [1, "x"], b: none, c: yes, 5: "\t\u{1}"}), `{"a": [1, "x"], "b": null, "c": true, "5": "\t\u0001"}`)
+check(json.write({a: [1, 2], b: {}}, 2), "\{\n  \"a\": [\n    1,\n    2\n  ],\n  \"b\": \{}\n}")
+check(json.read(" 12 "), 12)
+check(json.write(2 ** 70), "1180591620717411303424")
+for bad in ["", "[1,]", "[1", "\{\"a\" 1}", "\{a: 1}", "01", "1.", "tru", "\"a", "[1] 2", "\"\\x\"", "\"\n\"", "-", "nul", "\"\\u12g4\""]
+    check_fails(() => json.read(bad), json.JsonError)
+check_fails(() => json.read("[\n1,\n x]"), json.JsonError, "line 3")
+check_fails(() => json.read("[" * 1000), json.JsonError, "deeply")
+check_fails(() => json.write(json.read), json.JsonError)
+check_fails(() => json.write(math.infinity), json.JsonError)
+
+# ---------------------------------------------------------------------- csv
+
+table = csv.read("name,note\r\nSam,\"a \"\"b\"\", c\nd\"\n\nKim,\n")
+check(table, [["name", "note"], ["Sam", "a \"b\", c\nd"], ["Kim", ""]])
+check(csv.read(csv.write(table)), table)
+check(csv.read_maps("a,b\n1,2\n3"), [{a: "1", b: "2"}, {a: "3", b: ""}])
+check(csv.write([{a: 1, b: "x,y"}, {a: 2}]), "a,b\n1,\"x,y\"\n2,\n")
+check(csv.read("a;b", ";"), [["a", "b"]])
+check_fails(() => csv.read("\"a"), ValueError)
+
+# -------------------------------------------------------------------- files
+
+folder = "build/test-files"
+if files.exists(folder)
+    for path in files.all(folder)
+        files.delete(path)
+files.make_folder(files.join(folder, "in", "side"))
+path = files.join(folder, "a.txt")
+files.write(path, "one\ntwo\n")
+files.append(path, "żółw")
+check(files.read(path), "one\ntwo\nżółw")
+check(files.lines(path), ["one", "two", "żółw"])
+check(files.size(path), 15)
+files.write_lines(files.join(folder, "in", "b.txt"), [1, 2])
+check(files.all(folder).map(p => p.trim_start(folder)), ["/a.txt", "/in/b.txt"])
+files.copy(path, path + ".copy")
+files.move(path + ".copy", path + ".moved")
+check(files.names(folder), ["a.txt", "a.txt.moved", "in"])
+check(files.is_folder(folder) and files.is_file(path) and not files.exists("nope"))
+check(files.read_bytes(path).first(3), [111, 110, 101])
+files.write_bytes(path, [0xff, 0x00])
+check_fails(() => files.read(path), FileError, "text file")
+check_fails(() => files.write_bytes(path, [256]), ValueError)
+files.delete(path)
+check_fails(() => files.read(path), FileError, "doesn't exist")
+check_fails(() => files.read(folder), FileError, "folder")
+check_fails(() => files.delete(folder), FileError)
+check(files.name_of("a/b.c.txt") + files.folder_of("a/b.txt") + files.ending_of("a/b.c.txt"), "b.c.txta.txt")
+check([files.folder_of("x"), files.folder_of("/x"), files.ending_of(".hidden"), files.ending_of("x")], [".", "/", "", ""])
+check(files.join("a", "/b", "", "c/", "d"), "/b/c/d")
+
+# --------------------------------------------------------------------- time
+
+day = time.Date(2024, 2, 28)
+check(text(day.add_days(2)), "2024-03-01")
+check(text(time.Date(2023, 1, 31).add_months(1)), "2023-02-28")
+check(text(time.Date(2023, 1, 31).add_months(-2)), "2022-11-30")
+check(day.day_name() + day.month_name(), "WednesdayFebruary")
+check(time.Date(1970, 1, 1).seconds(), 0)
+check(time.Date(1970, 1, 1).day_name(), "Thursday")
+check(time.Date(2000, 3, 1).days(), 11017)
+check(text(time.from_seconds(1700000000)), "2023-11-14 22:13:20")
+check(text(time.from_seconds(-1)), "1969-12-31 23:59:59")
+check((-800 to 800).all(n => time.from_seconds(n * 86400 * 97).days() == n * 97))
+check(day.days_until(time.Date(2025, 2, 28)), 366)
+check(time.read_date("2026-04-09 18:30") == time.Date(2026, 4, 9, 18, 30))
+check(time.Date(2026, 4, 9, 8, 5).format("DAY D MONTH YEAR, hh:mm (DD/MM)"), "Thursday 9 April 2026, 08:05 (09/04)")
+check(day < time.today() and time.now().year > 2024)
+check(time.measure(() => time.wait(0.01)) >= 0.01)
+check_fails(() => time.Date(2023, 2, 29), ValueError, "February 2023 has no day 29")
+check_fails(() => time.read_date("tomorrow"), ValueError)
+
+# -------------------------------------------------------------------- stats
+
+check([stats.average([1, 2, 6]), stats.median([5, 1, 3]), stats.median([4, 1, 2, 3])], [3, 3, 2.5])
+check([stats.most_common("hello".chars()), stats.spread([2, 4, 4, 4, 5, 5, 7, 9])], ["l", 2])
+check([stats.percentile([1, 2, 3, 4], 50), stats.percentile([1, 2, 3], 100)], [2.5, 3])
+check_fails(() => stats.average([]), ValueError)
+
+# ------------------------------------------------------ bits, base64, hash
+
+check([bits.binary(10), bits.hex(255), bits.in_base(-35, 36), bits.binary(0)], ["1010", "ff", "-z", "0"])
+check([bits.from_base("ff", 16), bits.from_base("-101", 2)], [255, -5])
+check([bits.both(12, 10), bits.either(12, 10), bits.differ(12, 10), bits.left(1, 5), bits.right(32, 2), bits.count_ones(255)], [8, 14, 6, 32, 8, 8])
+check_fails(() => bits.from_base("12", 2), ValueError)
+
+for plain, coded in {"": "", f: "Zg==", fo: "Zm8=", foo: "Zm9v", foobar: "Zm9vYmFy", "żółw 🐍": "xbzDs8WCdyDwn5CN"}
+    check(base64.encode(plain), coded)
+    check(base64.decode(coded), plain)
+check_fails(() => base64.decode("a?"), ValueError)
+check_fails(() => base64.decode("/w=="), ValueError, "text")
+
+check(hash.sha256(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+check(hash.sha256("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+check(hash.sha256("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"), "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
+
+# -------------------------------------------------------------------- regex
+
+check(regex.find_all(`\d+`, "3 cats, 12 dogs"), ["3", "12"])
+check(regex.find_all(`(\w+)=(\d*)`, "a=1 b= c=33"), [["a", "1"], ["b", ""], ["c", "33"]])
+check(regex.find_all(`<(.+?)>`, "<a><b c>"), ["a", "b c"])
+check(regex.find(`<.+>`, "x<a><b>").text, "<a><b>")
+check(regex.find("b+", "aabbb").start, 2)
+check(regex.find("z", "abc"), none)
+check(regex.matches(`[\w.]+@\w+\.(com|org)`, "sam.b@mail.org") and not regex.matches("a|b", "ab"))
+check(regex.replace(`\s+`, "a  b \n c", " "), "a b c")
+check(regex.replace(`\d+`, "2 and 10", m => number(m.text) * 2), "4 and 20")
+check(regex.split(`,\s*`, "a, b,c"), ["a", "b", "c"])
+check(regex.find_all(`\bcat\b`, "cat concat cat."), ["cat", "cat"])
+check(regex.find_all("[^a-c]", "abcde"), ["d", "e"])
+check(regex.find_all("[]x-]", "a]x-"), ["]", "x", "-"])
+check(regex.matches(`(ab){2,3}`, "ababab") and not regex.matches(`(ab){2,3}`, "ab") and regex.matches(`a{3}`, "aaa"))
+check(regex.matches("(a*)*b", "aaab") and not regex.matches("(a|b)*c", "abab"))
+check(regex.find("(a)|(b)", "b").groups, [none, "b"])
+check(regex.matches("(?:a|ab)(?:c|bcd)d*", "abcd"))
+check(regex.find(".*x", "y" * 20000 + "x").text, "y" * 20000 + "x")
+check(regex.find_all("a*", "baac"), ["", "aa", "", ""])
+check(regex.find("^b", "ab"), none)
+check(regex.find("a\\.b", "axb a.b").start, 4)
+check(regex.find("x\{a", "x\{a").start, 0)
+for bad in ["(", ")", "[a", "*a", "a\\", "[z-a]", "a\{3,2}", "(?=a)", "^*"]
+    check_fails(() => regex.compile(bad), ValueError, "pattern")
+
+# ----------------------------------------------------- colors, system, boa
+
+check(colors.red("hi"), "\e[31mhi\e[0m")
+check(system.run("echo hello"), "hello\n")
+check(system.try_run("exit 3").code, 3)
+check_fails(() => system.run("exit 3"), Error, "code 3")
+check(system.env("BOA_NOT_SET"), none)
+check(system.platform() in ["linux", "mac", "windows"])
+check(boa.run("fn f(x)\n    return x + 1\nf(2)"), 3)
+check(boa.problem("say 1"), none)

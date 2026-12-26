@@ -1,0 +1,19 @@
+# Counts the words in a file: boa examples/words.boa README.md
+
+use files
+use regex
+use system
+
+args = system.args()
+path = args[0] if args else "README.md"
+
+try
+    words = regex.find_all(`\w+`, files.read(path).lower())
+catch err is FileError
+    say err
+    system.exit(1)
+
+say "{path} has {len(words)} words. The most common are:"
+counts = words.tally().sorted((word, count) => -count)
+for word, count in map(counts.pairs().first(10))
+    say word.pad_right(12), "#" * count, count

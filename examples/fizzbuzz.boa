@@ -1,0 +1,11 @@
+# Fizz for every 3rd number, Buzz for every 5th.
+
+for i in 1 to 20
+    if i % 15 == 0
+        say "FizzBuzz"
+    else if i % 3 == 0
+        say "Fizz"
+    else if i % 5 == 0
+        say "Buzz"
+    else
+        say i

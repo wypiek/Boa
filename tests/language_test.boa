@@ -1,0 +1,350 @@
+# The language itself: variables, choices, loops, functions.
+
+use test: check, check_fails
+use boa
+
+# ---------------------------------------------------------------- variables
+
+a, b = 1, 2
+a, b = b, a
+check([a, b], [2, 1])
+
+first, second = [10, 20]
+check(first + second, 30)
+
+box = {x: 1}
+items = [0, 0]
+box.x, items[1] = 5, 6
+check(box.x, 5)
+check(items, [0, 6])
+box.x += 1
+box["y"] = 2
+box["y"] *= 10
+items[0] -= 3
+check(box, {x: 6, y: 20})
+check(items, [-3, 6])
+
+check_fails(() => boa.run("a, b = [1, 2, 3]"), ValueError, "2 names")
+check_fails(() => boa.run("a, b = 5"), TypeError)
+
+# A built-in name can be reused, and the built-in is still there until then.
+round = round(12.4)
+check(round + 1, 13)
+
+fn reuse(x)
+    text = text(x)
+    return text + "!"
+check(reuse(5), "5!")
+
+# ------------------------------------------------------------------ choices
+
+fn size(n)
+    if n < 10
+        return "small"
+    else if n < 100
+        return "medium"
+    else
+        return "large"
+
+check(size(5), "small")
+check(size(50), "medium")
+check(size(500), "large")
+
+# Colons and one-line forms are allowed.
+fn sign(n)
+    if n < 0: return -1
+    if n > 0: return 1
+    return 0
+check([sign(-5), sign(5), sign(0)], [-1, 1, 0])
+
+check("even" if 4 % 2 == 0 else "odd", "even")
+check(1 if no else 2 if no else 3, 3)
+
+# These count as no: no, none, 0, and anything empty.
+check([no, none, 0, 0.0, "", [], {}].any(), no)
+check([yes, 1, -1, "0", [0], {a: 1}].all())
+
+check(yes and 5, 5)
+check(no and 1 / 0, no)
+check(none or "default", "default")
+check(yes or 1 / 0)
+check(not no)
+check(not 1 == 2)
+
+# -------------------------------------------------------------- comparisons
+
+check(1 < 2 < 3)
+check(1 < 3 < 2, no)
+check(3 > 2 >= 2)
+check(1 == 1 != 2)
+calls = []
+fn note(x)
+    calls.add(x)
+    return x
+check(note(5) < note(1) < note(9), no)
+check(calls, [5, 1])
+check(1 < note(5) < 10)
+check(calls, [5, 1, 5])
+
+check(3 in [1, 2, 3])
+check(4 not in [1, 2, 3])
+check("ell" in "hello")
+check("a" in {a: 1})
+check(5 in 1 to 10)
+check(5 in 0 to 10 by 2, no)
+check(none is none)
+check(5 is not none)
+check(5 is number and "5" is text and [] is list and {} is map and yes is bool)
+check(size is function)
+check(5 is text, no)
+check(type(5) is number)
+check(type(5) == number)
+check([1, [2, 3]] == [1, [2, 3]])
+check({a: 1, b: 2} == {b: 2, a: 1})
+check(1 == yes, no)
+check("a" < "b" and "a" < "aa" and "Z" < "a")
+check([1, 2] < [1, 3] and [1] < [1, 0])
+check_fails(() => 1 < "2", TypeError, "number(...)")
+check_fails(() => none < 1, TypeError)
+
+# -------------------------------------------------------------------- loops
+
+total = 0
+for i in 1 to 10
+    if i == 3
+        skip
+    if i == 6
+        stop
+    total += i
+check(total, 12)
+
+seen = []
+for i in 10 to 1 by -3
+    seen.add(i)
+check(seen, [10, 7, 4, 1])
+for i in 1 to 0
+    check(no)
+
+pairs = []
+for i, item in ["a", "b"]
+    pairs.add([i, item])
+for key, value in {x: 1, y: 2}
+    pairs.add([key, value])
+for i, c in "żó"
+    pairs.add([i, c])
+check(pairs, [[0, "a"], [1, "b"], ["x", 1], ["y", 2], [0, "ż"], [1, "ó"]])
+
+keys = []
+for key in {x: 1, y: 2}
+    keys.add(key)
+check(keys, ["x", "y"])
+
+# A loop over a map may change the map.
+ages = {sam: 5, kim: 20, lou: 7}
+for name, age in ages
+    if age < 10
+        ages.remove(name)
+    ages["new " + name] = 1
+check(ages, {kim: 20, "new sam": 1, "new kim": 1, "new lou": 1})
+
+# Adding to a list while going over it works; removing is caught.
+queue = [3]
+for n in queue
+    if n > 0
+        queue.add(n - 1)
+check(queue, [3, 2, 1, 0])
+check_fails(() => boa.run("l = [1, 2, 3]\nfor x in l\n    l.remove(x)"), ValueError, "copy")
+
+n = 0
+while yes
+    n += 1
+    if n == 5: stop
+check(n, 5)
+
+count = 0
+repeat 4
+    count += 1
+repeat 0
+    count += 100
+repeat
+    count += 1
+    if count > 9
+        stop
+check(count, 10)
+repeat 2 times
+    count += 1
+check(count, 12)
+
+grid = []
+for x in 1 to 3
+    for y in 1 to 3
+        if y == 2: skip
+        if x == 3: stop
+        grid.add("{x}{y}")
+check(grid, ["11", "13", "21", "23"])
+
+# ---------------------------------------------------------------- functions
+
+fn greet(name, greeting = "Hello", mark = "!")
+    return "{greeting}, {name}{mark}"
+
+check(greet("Sam"), "Hello, Sam!")
+check(greet("Sam", "Hi"), "Hi, Sam!")
+check(greet("Sam", mark = "?"), "Hello, Sam?")
+check(greet(mark = ".", name = "Kim"), "Hello, Kim.")
+check_fails(() => greet(), TypeError, "greet(name, greeting, mark)")
+check_fails(() => greet(greeting = "Hi"), TypeError, "\"name\"")
+check_fails(() => greet("Sam", name = "Kim"), TypeError, "twice")
+check_fails(() => greet("Sam", nmae = "Kim"), TypeError, "nmae")
+check_fails(() => greet(1, 2, 3, 4), TypeError)
+
+# The usual value is worked out afresh every time.
+fn collect(item, into = [])
+    into.add(item)
+    return into
+collect(1)
+check(collect(2), [2])
+fn later(a, b = a * 2)
+    return b
+check(later(4), 8)
+check(later(4, none), none)
+
+fn total_of(first, rest...)
+    return first + sum(rest)
+check(total_of(1), 1)
+check(total_of(1, 2, 3), 6)
+check(total_of([1, 2]..., 3), 6)
+check(greet(["Sam", "Hey"]..., mark = ""), "Hey, Sam")
+check(max((1 to 200)...), 200)
+fn labels(first, rest...)
+    return [first, rest]
+check(labels(first = 1), [1, []])
+check_fails(() => total_of(), TypeError, "at least 1")
+
+fn nothing
+    pass
+check(nothing(), none)
+
+fn two
+    return 1, 2
+x, y = two()
+check(x + y, 3)
+
+double = x => x * 2
+add = (a, b) => a + b
+five = () => 5
+check([double(4), add(1, 2), five()], [8, 3, 5])
+check((x => y => x + y)(1)(2), 3)
+
+fn fib(n)
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+check(fib(15), 610)
+
+fn is_even(n)
+    return yes if n == 0 else is_odd(n - 1)
+fn is_odd(n)
+    return no if n == 0 else is_even(n - 1)
+check(is_even(100))
+
+# ----------------------------------------------------------- outer variables
+
+score = 0
+fn win(points)
+    outer score
+    score += points
+win(5)
+win(5)
+check(score, 10)
+
+fn local_score()
+    score = 99
+    return score
+check(local_score(), 99)
+check(score, 10)
+
+fn counter()
+    count = 0
+    fn next()
+        outer count
+        count += 1
+        return count
+    return next
+c1 = counter()
+c2 = counter()
+c1()
+c1()
+check([c1(), c2()], [3, 1])
+
+fn shared()
+    value = 1
+    fn get()
+        return value
+    fn set(v)
+        outer value
+        value = v
+    set(7)
+    return [get(), value]
+check(shared(), [7, 7])
+
+fn deep()
+    a = 1
+    fn middle()
+        fn inner()
+            outer a
+            a += 1
+        inner()
+        inner()
+    middle()
+    return a
+check(deep(), 3)
+
+# ------------------------------------------------------------ making lists
+
+check([x * x for x in 1 to 4], [1, 4, 9, 16])
+check([x for x in 1 to 10 if x % 3 == 0], [3, 6, 9])
+check(["{i}{c}" for i, c in "ab"], ["0a", "1b"])
+check([[x * y for y in 1 to 2] for x in 1 to 2], [[1, 2], [2, 4]])
+check([1 if x > 1 else 0 for x in 1 to 3], [0, 1, 1])
+fn scaled(by)
+    return [x * by for x in 1 to 3]
+check(scaled(10), [10, 20, 30])
+
+# --------------------------------------------------------------- long lines
+
+long = [
+    1,
+    2,
+    3,
+]
+chained = long
+    .map(x => x * 2)
+    # comments may go in between
+    .filter(x => x > 2)
+    .sum()
+check(chained, 10)
+check(greet(
+    "Sam",
+    mark = "",
+), "Hello, Sam")
+
+big = [
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+]
+check(len(big), 150)
+check(sum(big), 825)
+check(big[-1], 10)
+
+# `to`, `by`, `extend` and `times` are ordinary names elsewhere.
+fn move(from, to, by = 1)
+    return from to to by by
+check(list(move(1, 5, 2)), [1, 3, 5])
+
+# Programs that print numbers in odd places still read well.
+check(boa.run("1 + 1"), 2)
+check(boa.run("x = 3\nx * 2"), 6)
+check(boa.run("x = 3"), none)
+check(boa.run("say_it = 1\r\nsay_it + 1\r\n"), 2)

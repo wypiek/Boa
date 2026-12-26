@@ -1,0 +1,197 @@
+# cli - the `boa` command
+
+use _core
+use _files
+use _sys
+use files
+use system
+use test
+
+_help = """
+Boa, the easy programming language.
+
+  boa program.boa          run a program
+  boa                      try things out, one line at a time
+  boa check program.boa    look for mistakes without running it
+  boa test                 run every check in the tests folder
+  boa build program.boa    turn it into an app that runs without Boa
+  boa install [folder]     put the boa command where you can use it anywhere
+  boa version              show which version this is
+  boa help                 show this
+"""
+
+fn main()
+    payload = _core.payload()
+    args = _sys.args()
+    if payload is not none
+        use json
+        _run_app(json.read(payload), args)
+        return
+    try
+        code = _command(args)
+    catch err
+        _core.report(err)
+        code = 1
+    _sys.exit(code)
+
+fn _command(args)
+    if not args
+        use repl
+        repl.start()
+        return 0
+    name = args[0]
+    rest = args.skip(1)
+    commands = {
+        run: _run, check: _check, test: _test, build: _build, install: _install,
+        version: _version, help: _show_help,
+        "--version": _version, "-v": _version, "--help": _show_help, "-h": _show_help,
+    }
+    if name in commands and not (name.ends_with(".boa"))
+        return commands[name](rest)
+    if name.ends_with(".boa") or files.is_file(name)
+        return _run(args)
+    _complain("I don't know how to \"{name}\". Type `boa help` to see what I can do.")
+    return 2
+
+fn _complain(message)
+    _sys.write_error(message + "\n")
+
+fn _show_help(args)
+    write(_help)
+    return 0
+
+fn _version(args)
+    say _core.version
+    return 0
+
+# ------------------------------------------------------------------ running
+
+fn _run(args)
+    if not args
+        _complain("Which program? Like this: boa run program.boa")
+        return 2
+    system._set_args(args.skip(1))
+    _core.run_file(args[0])
+    # Programs that check things say how it went.
+    counts = test.counts()
+    if counts.passed + counts.failed > 0
+        say test.summary()
+    return 1 if counts.failed else 0
+
+fn _check(args)
+    if not args
+        _complain("Which program? Like this: boa check program.boa")
+        return 2
+    problems = 0
+    for path in args
+        try
+            _core.check(files.read(path), path)
+            say "{path} looks good."
+        catch err
+            _core.report(err)
+            problems += 1
+    return 1 if problems else 0
+
+fn _test(args)
+    paths = []
+    for path in args or ["tests"]
+        if files.is_folder(path)
+            paths.add_all(files.all(path).filter(p => p.ends_with("_test.boa")))
+        else
+            paths.add(path)
+    if not paths
+        _complain("I didn't find any tests. Put them in a folder called tests, in files that end in _test.boa.")
+        return 2
+    crashed = 0
+    for path in paths
+        before = test.counts()
+        try
+            _core.run_file(path)
+            after = test.counts()
+            mark = "✓" if after.failed == before.failed else "✗"
+            say "{mark} {path} ({after.passed - before.passed} passed)"
+        catch err
+            crashed += 1
+            say "✗ {path} stopped early"
+            _core.report(err)
+    say
+    say test.summary()
+    if crashed
+        say "{crashed} test files stopped early."
+    return 1 if crashed or test.counts().failed else 0
+
+# ----------------------------------------------------------------- building
+
+# An app is a copy of Boa with the program's files attached to the end.
+fn _build(args)
+    use json
+    if not args
+        _complain("Which program? Like this: boa build program.boa")
+        return 2
+    main = args[0]
+    folder = main.slice(0, len(main) - len(files.name_of(main)))
+    ending = ".exe" if _sys.platform() == "windows" else ""
+    output = args[1] if len(args) > 1 else main.trim_end(".boa") + ending
+    if output == main or files.is_folder(output)
+        _complain("Tell me what to call the app: boa build {main} name")
+        return 2
+
+    sources = {}
+    _collect(folder, files.name_of(main), sources)
+    payload = json.write({main: files.name_of(main), files: sources})
+    size = text(len(payload.bytes())).pad_left(20, "0")
+    _files.copy(_sys.program(), output)
+    _files.append(output, payload + size + "BOA-APP1")
+    _files.make_executable(output)
+    say "Built {output}"
+    return 0
+
+# Finds a program's own files by following `use`, the way the core does.
+fn _collect(folder, path, sources)
+    if path in sources
+        return
+    sources[path] = files.read(folder + path)
+    _core.check(sources[path], folder + path)
+    near = path.slice(0, len(path) - len(files.name_of(path)))
+    for name in _core.uses(sources[path], path)
+        for place in ["{near}{name}.boa", "{name}.boa"]
+            if place != path and files.is_file(folder + place)
+                _collect(folder, place, sources)
+                stop
+
+fn _run_app(app, args)
+    try
+        system._set_args(args)
+        _core.bundle(app.files)
+        _core.run_file(app.main)
+    catch err
+        _core.report(err)
+        _sys.exit(1)
+
+# --------------------------------------------------------------- installing
+
+fn _install(args)
+    force = "--force" in args
+    places = args.filter(a => a != "--force")
+    source = _sys.program()
+    if places
+        target = places[0]
+    else if _sys.platform() == "windows"
+        target = files.join(_sys.env("LOCALAPPDATA") or ".", "Boa")
+        files.make_folder(target)
+    else
+        target = "/usr/local/bin"
+    if files.is_folder(target)
+        target = files.join(target, "boa.exe" if _sys.platform() == "windows" else "boa")
+    if files.exists(target) and not force
+        _complain("There is already something at {target}. To replace it, add --force")
+        return 1
+    files.make_folder(files.folder_of(target))
+    # Copying next to it first means a running boa can be replaced.
+    _files.copy(source, target + ".new")
+    _files.make_executable(target + ".new")
+    if files.exists(target)
+        files.delete(target)
+    files.move(target + ".new", target)
+    say "Installed {target}"
+    return 0

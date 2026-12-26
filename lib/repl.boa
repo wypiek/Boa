@@ -1,0 +1,78 @@
+# repl - what you get when you type `boa` on its own
+
+use _core
+use _sys
+use colors
+
+_block_words = ["if", "for", "while", "repeat", "fn", "class", "try", "extend"]
+
+fn start()
+    pretty = _sys.is_terminal()
+    if pretty
+        say "Boa {_core.version}. Type something to try it, `help` for help, or `exit` to leave."
+    session = _core.session("<typed>")
+    repeat
+        source = _read(pretty)
+        if source is none or source.trim() in ["exit", "exit()", "quit", "quit()"]
+            if pretty and source is none
+                say
+            return
+        if source.trim() == ""
+            skip
+        if source.trim() in ["help", "help()"]
+            _help()
+            skip
+        try
+            value = _core.run(session, source)
+            if value is not none
+                shown = "{[value]}"[1 to -2]
+                say colors.cyan(shown) if pretty else shown
+        catch err
+            _core.report(err)
+
+# Reads one line, or a whole block when the line starts one.
+fn _read(pretty)
+    source = _line("> ", pretty)
+    if source is none
+        return none
+    if source.trim().split(" ")[0].trim_end(":") in _block_words
+        repeat
+            line = _line(". ", pretty)
+            if line is none or line.trim() == ""
+                # `else`, `catch` and `finally` stay typeable: the blank line
+                # comes after the whole thing.
+                return source
+            source += "\n" + line
+    while _unfinished(source)
+        line = _line(". ", pretty)
+        if line is none
+            return source
+        source += "\n" + line
+    return source
+
+fn _line(prompt, pretty)
+    if pretty
+        write(prompt)
+    return _sys.read_line()
+
+fn _unfinished(source)
+    try
+        _core.check(source, "<typed>")
+        return no
+    catch err
+        return "is never closed" in err.message and "\{" not in err.message
+
+fn _help()
+    say """
+        Some things to try:
+
+            1 + 2
+            say "Hello!"
+            name = ask "What's your name? "
+            say "Hi {"\{name}"}"
+            for i in 1 to 3
+                say i
+
+        After `for`, `if`, `fn` and other blocks, press Enter on an empty line.
+        Libraries: {_core.libraries().sorted().filter(l => l != "repl").join(", ")}
+        """.lines().map(line => line.trim_start("        ")).join("\n")

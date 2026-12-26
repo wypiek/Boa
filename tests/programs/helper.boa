@@ -1,0 +1,9 @@
+_count = 0
+
+fn greeting(name)
+    return "Hello, {name}"
+
+fn count()
+    outer _count
+    _count += 1
+    return _count

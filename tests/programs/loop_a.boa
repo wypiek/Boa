@@ -1,0 +1,4 @@
+use loop_b
+fn a()
+    return "a"
+say loop_b.both()

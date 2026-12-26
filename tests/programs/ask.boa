@@ -1,0 +1,4 @@
+name = ask "Name? "
+age = ask_number("Age? ")
+say "{name} will be {age + 1}"
+say ask "More? "

@@ -1,0 +1,78 @@
+# csv - tables of data, the way spreadsheets save them
+#
+#     use csv
+#     for row in csv.read_maps("name,age\nSam,12")
+#         say row.name
+
+# A list of rows, each a list of text.
+fn read(source, separator = ",")
+    rows = []
+    row = []
+    cell = []
+    quoted = no
+    chars = list(source.replace("\r\n", "\n"))
+    i = 0
+    started = no
+    while i < len(chars)
+        c = chars[i]
+        i += 1
+        if quoted
+            if c != "\""
+                cell.add(c)
+            else if i < len(chars) and chars[i] == "\""
+                cell.add("\"")
+                i += 1
+            else
+                quoted = no
+        else if c == "\"" and not cell
+            quoted = yes
+            started = yes
+        else if c == separator
+            row.add(cell.join())
+            cell = []
+            started = yes
+        else if c == "\n"
+            if started or cell
+                row.add(cell.join())
+                rows.add(row)
+            row = []
+            cell = []
+            started = no
+        else
+            cell.add(c)
+    if quoted
+        fail ValueError("This CSV has a quote that is never closed.")
+    if started or cell
+        row.add(cell.join())
+        rows.add(row)
+    return rows
+
+# Uses the first row as names, and gives a map for every other row.
+fn read_maps(source, separator = ",")
+    rows = read(source, separator)
+    if not rows
+        return []
+    names = rows[0]
+    result = []
+    for row in rows.skip(1)
+        entry = {}
+        for i, name in names
+            entry[name] = row[i] if i < len(row) else ""
+        result.add(entry)
+    return result
+
+# Takes a list of lists, or a list of maps.
+fn write(rows, separator = ",")
+    if rows and rows[0] is map
+        names = rows[0].keys()
+        rows = [names] + [[row.get(name, "") for name in names] for row in rows]
+    lines = []
+    for row in rows
+        lines.add([_cell(value, separator) for value in row].join(separator))
+    return lines.map(line => line + "\n").join()
+
+fn _cell(value, separator)
+    value = "" if value is none else text(value)
+    if separator in value or "\"" in value or "\n" in value or "\r" in value
+        return "\"" + value.replace("\"", "\"\"") + "\""
+    return value

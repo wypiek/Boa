@@ -1,0 +1,6 @@
+fn inner(x)
+    return x / 0
+fn outer_one()
+    return [1].map(inner)
+say "before"
+outer_one()

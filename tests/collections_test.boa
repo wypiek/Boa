@@ -1,0 +1,179 @@
+# Lists and maps, and the collections library.
+
+use test: check, check_fails
+use collections: Set, Queue, PriorityQueue
+use random
+
+# -------------------------------------------------------------------- lists
+
+l = [3, 1, 2]
+l.add(5)
+l.insert(0, 9)
+check(l, [9, 3, 1, 2, 5])
+check(l.pop(), 5)
+check(l.pop(0), 9)
+check(l.remove(1))
+check(l.remove(100), no)
+check(l, [3, 2])
+l.add_all([7, 8])
+l.add_all(l)
+check(l, [3, 2, 7, 8, 3, 2, 7, 8])
+check(l.find(7), 2)
+check(l.find(70), none)
+l.clear()
+check(l, [])
+check_fails(() => l.pop(), IndexError)
+check_fails(() => l.first(), IndexError)
+check_fails(() => [1][5], IndexError)
+check_fails(() => [1]["a"], TypeError)
+check_fails(() => [1].append(2), NameError, "add(...)")
+check_fails(() => [1].length(), NameError, "len(...)")
+check_fails(() => [1].srot(), NameError, "sort")
+
+nums = [1, 2, 3, 4, 5]
+check([nums[-1], nums[1 to 3], nums[3 to -1], nums[-1 to 0 by -1]], [5, [2, 3, 4], [4, 5], [5, 4, 3, 2, 1]])
+check(nums[0 to 100], nums)
+check(nums[-2 to -1], [4, 5])
+check(nums[4 to 1], [])
+check(nums[4 to 0 by -2], [5, 3, 1])
+check(nums[-10 to 1], [1, 2])
+check(nums[10 to 3 by -1], [5, 4])
+check([][0 to -1], [])
+check(nums.slice(1, 1), [])
+check([1] + [2] + [], [1, 2])
+check([0] * 3, [0, 0, 0])
+
+check(nums.map(x => x * x), [1, 4, 9, 16, 25])
+check(nums.filter(x => x > 3), [4, 5])
+check(nums.reduce((a, b) => a * b), 120)
+check(nums.reduce((a, b) => a + b, 10), 25)
+check(nums.sum() + nums.min() + nums.max(), 21)
+check(nums.reversed(), [5, 4, 3, 2, 1])
+check(nums.first(2) + nums.last(2) + nums.skip(4), [1, 2, 4, 5, 5])
+check(nums.first(0) + nums.last(0) + nums.last(100).first(-1), [])
+check(nums.chunks(2), [[1, 2], [3, 4], [5]])
+check([1, 1, "a", [2], [2], "a", 1.0].unique(), [1, "a", [2]])
+check([[1], [2, 3], 4].flat(), [1, 2, 3, 4])
+check(nums.any(x => x > 4) and not nums.all(x => x > 1))
+check(nums.count(3) + nums.count(x => x > 1), 5)
+check(nums.find_where(x => x > 2), 3)
+check(["apple", "avocado", "bean"].group_by(w => w[0]), {a: ["apple", "avocado"], b: ["bean"]})
+check(zip([1, 2, 3], "ab"), [[1, "a"], [2, "b"]])
+check(list("ab"), ["a", "b"])
+check(list({a: 1}), ["a"])
+
+copy = nums.copy()
+copy[0] = 100
+check(nums[0], 1)
+
+check([3, 1, 2].sorted(), [1, 2, 3])
+check(["b", "C", "a"].sorted(), ["C", "a", "b"])
+check(["bb", "a", "ccc"].sorted(w => -len(w)), ["ccc", "bb", "a"])
+check([[2, "x"], [1, "y"], [1, "x"]].sorted(), [[1, "x"], [1, "y"], [2, "x"]])
+mine = [3, 1, 2]
+mine.sort()
+check(mine, [1, 2, 3])
+check_fails(() => [1, "a"].sorted(), TypeError)
+
+# Sorting keeps equal items in their old order.
+people = [["Al", 3], ["Bo", 1], ["Cy", 3], ["Di", 1]] * 5
+check(people.sorted(p => p[1]).map(p => p[0]).join(), "BoDi" * 5 + "AlCy" * 5)
+check(people.sorted(p => [p[1]]).map(p => p[0]).join(), "BoDi" * 5 + "AlCy" * 5)
+
+random.seed(7)
+many = [random.whole(0, 1000) for i in 1 to 2000]
+ordered = many.sorted()
+check((1 to 1999).filter(i => ordered[i - 1] > ordered[i]), [])
+check(sum(ordered), sum(many))
+
+loop = [1]
+loop.add(loop)
+check(text(loop), "[1, ...]")
+other_loop = [1]
+other_loop.add(other_loop)
+check_fails(() => loop == other_loop, ValueError)
+
+# --------------------------------------------------------------------- maps
+
+m = {name: "Sam", "favourite food": "soup", 3: "three", yes: 1, (1 + 1): 2}
+check(m.name, "Sam")
+check(m["favourite food"], "soup")
+check(m[3], "three")
+check(m[2], 2)
+check(m.yes, 1)
+m.name = "Kim"
+m.pet = "cat"
+check([m.name, len(m)], ["Kim", 6])
+check(m.get("nothing"), none)
+check(m.get("nothing", 5), 5)
+check(m.remove("pet") and not m.remove("pet"))
+check_fails(() => m.nmae, KeyError, "Did you mean \"name\"")
+check_fails(() => m["nmae"], KeyError, "Did you mean \"name\"")
+check_fails(() => m[[1]], TypeError)
+check_fails(() => {[1]: 2}, TypeError)
+
+ages = {sam: 12, kim: 30, lou: 7}
+check(ages.keys(), ["sam", "kim", "lou"])
+check(ages.values(), [12, 30, 7])
+check(ages.pairs()[0], ["sam", 12])
+check(ages.merge({sam: 13, new: 1}), {sam: 13, kim: 30, lou: 7, new: 1})
+check(ages.map(a => a + 1).sam, 13)
+check(ages.filter((name, age) => age > 10).keys(), ["sam", "kim"])
+check(ages.sorted().keys(), ["kim", "lou", "sam"])
+check(ages.sorted((name, age) => age).keys(), ["lou", "sam", "kim"])
+check(ages.flipped()[30], "kim")
+check(map([["a", 1]]), {a: 1})
+actions = {double: x => x * 2}
+check(actions.double(4), 8)
+
+# Lots of adding and removing keeps order and loses nothing.
+table = {}
+for i in 1 to 5000
+    table[i] = i * i
+for i in 1 to 5000
+    if i % 3 != 0
+        table.remove(i)
+for i in 6000 to 6010
+    table[i] = 0
+check(len(table), 1666 + 11)
+check(table[2997], 2997 * 2997)
+check(1 in table, no)
+check(table.keys().first(3), [3, 6, 9])
+check(table.keys().last(), 6010)
+repeat 1000
+    table.x = 1
+    table.remove("x")
+check(len(table), 1677)
+
+# ------------------------------------------------------ collections library
+
+s = Set([1, 2, 2, 3])
+check(len(s), 3)
+check(2 in s and 5 not in s)
+check(s.add(5) and not s.add(5))
+check(s.remove(1))
+check(s == Set([5, 3, 2]))
+check(s.union([9]) == Set([2, 3, 5, 9]))
+check(s.shared([3, 4]) == Set([3]))
+check(s.without([3, 4]) == Set([2, 5]))
+check(Set([2]).is_inside(s))
+check([x for x in s], [2, 3, 5])
+check(text(s), "Set([2, 3, 5])")
+
+q = Queue()
+q.add(1)
+q.add(2)
+q.add_first(0)
+check(list(q), [0, 1, 2])
+check([q.next(), q.next(), len(q), q.next()], [0, 1, 1, 2])
+check_fails(() => q.next(), IndexError)
+
+p = PriorityQueue()
+for n in [5, 3, 8, 1, 9, 2, 7]
+    p.add(n)
+check([p.next() for i in 1 to 7], [1, 2, 3, 5, 7, 8, 9])
+longest = PriorityQueue(w => -len(w))
+longest.add("a")
+longest.add("ccc")
+longest.add("bb")
+check(longest.next(), "ccc")

@@ -14,22 +14,17 @@ jobs:
     permissions:
       contents: write
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e .[dev]
-      - name: Build binary
-        run: pyinstaller --onefile -n boa src/boa/cli.py
+      - name: Build and test
+        run: mingw32-make CC=gcc test
       - name: Rename binary artifact
-        shell: bash
         run: |
           mkdir -p dist-artifact
-          cp dist/boa.exe dist-artifact/boa-windows-x86_64.exe
+          cp build/boa.exe dist-artifact/boa-windows-x86_64.exe
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

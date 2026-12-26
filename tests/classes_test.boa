@@ -1,0 +1,167 @@
+use test: check, check_fails
+use boa
+
+class Dog
+    legs = 4
+    tricks = []
+
+    fn init(name)
+        self.name = name
+
+    fn learn(trick)
+        self.tricks.add(trick)
+        return self
+
+    fn speak()
+        return "{self.name} says woof"
+
+rex = Dog("Rex")
+ace = Dog("Ace")
+check(rex.speak(), "Rex says woof")
+rex.learn("sit").learn("roll")
+check(rex.tricks, ["sit", "roll"])
+check(ace.tricks, [])            # every dog gets its own list
+rex.legs -= 1
+check([rex.legs, ace.legs], [3, 4])
+check(rex is Dog and type(rex) == Dog and Dog.name == "Dog")
+check(text(ace), "Dog(legs: 4, tricks: [], name: \"Ace\")")
+speak = rex.speak
+check(speak(), "Rex says woof")
+rex.shout = () => "WOOF"
+check(rex.shout(), "WOOF")
+check(rex == ace, no)
+check(rex == rex)
+check_fails(() => rex.nmae, NameError, "name")
+check_fails(() => rex.bark(), NameError, "Dog has no")
+check_fails(() => Dog(), TypeError, "Dog(name)")
+check_fails(() => boa.run("class A\nA(1)"), TypeError, "fn init")
+
+# ------------------------------------------------------------------ parents
+
+class Animal(name, sound = "...")
+    fn speak()
+        return "{self.name}: {self.sound}"
+    fn describe()
+        return "I am {self.speak()}"
+
+class Cat(name) is Animal(name, "meow")
+    fn speak()
+        return super.speak() + "!"
+
+class Kitten is Cat
+    fn init(name)
+        super.init(name)
+        self.age = 0
+    fn speak()
+        louder = () => super.speak().upper()
+        return louder()
+
+tom = Cat("Tom")
+check(tom.describe(), "I am Tom: meow!")
+check(Kitten("Kit").describe(), "I am KIT: MEOW!")
+check(tom is Animal and tom is Cat and tom is not Kitten)
+
+class Base
+    items = [1]
+class Child is Base
+    more = [2]
+    fn all()
+        return self.items + self.more
+check(Child().all(), [1, 2])
+
+# ------------------------------------------------------------------ records
+
+class Point(x, y = 0)
+    fn +(other)
+        return Point(self.x + other.x, self.y + other.y)
+    fn *(n)
+        return Point(self.x * n, self.y * n)
+    fn negate()
+        return Point(-self.x, -self.y)
+    fn length()
+        return 2
+
+p = Point(1, 2)
+check(p == Point(1, 2))
+check(p != Point(1, 3))
+check([p] == [Point(1, 2)])
+check(Point(5).y, 0)
+check(p + Point(1, 1) == Point(2, 3))
+check(p * 3 == Point(3, 6) and 3 * p == Point(3, 6))
+check(-p == Point(-1, -2))
+check(len(p), 2)
+check(text(p), "Point(x: 1, y: 2)")
+check(sum([p, p, p]) == Point(3, 6))
+check_fails(() => p - p, TypeError)
+check_fails(() => {(p): 1}, TypeError)
+
+class Card(rank, suit)
+    fn text()
+        return "{self.rank} of {self.suit}"
+    fn <(other)
+        return self.rank < other.rank
+hand = [Card(9, "hearts"), Card(2, "clubs"), Card(5, "spades")]
+check("{hand.sorted()}", "[2 of clubs, 5 of spades, 9 of hearts]")
+check(max(hand).rank, 9)
+check(hand[0] > hand[1] and hand[0] >= hand[0] and not (hand[0] <= hand[1]))
+
+class Shelf
+    fn init()
+        self.books = {}
+    fn [](key)
+        return self.books.get(key, "nothing")
+    fn []=(key, value)
+        self.books[key] = value
+    fn has(key)
+        return key in self.books
+    fn each()
+        return self.books
+    fn length()
+        return len(self.books)
+    fn ==(other)
+        return yes
+shelf = Shelf()
+shelf["a"] = "atlas"
+shelf["a"] += "!"
+check([shelf["a"], shelf["b"], "a" in shelf, len(shelf)], ["atlas!", "nothing", yes, 1])
+check([[k, v] for k, v in shelf], [["a", "atlas!"]])
+check([k for k in shelf], ["a"])
+check(shelf == 5 and 5 == shelf)
+
+# Printing something that mentions itself stops.
+class Node
+    fn init()
+        self.me = self
+check(text(Node()), "Node(me: ...)")
+class Bad
+    fn text()
+        return 5
+check_fails(() => text(Bad()), TypeError, "Bad.text()")
+
+# ------------------------------------------------------------ extending types
+
+extend text
+    fn shout()
+        return self.upper() + "!"
+extend number
+    fn doubled()
+        return self * 2
+extend Dog
+    fn sit()
+        return "{self.name} sits"
+check("hey".shout(), "HEY!")
+check(5.doubled(), 10)
+check(rex.sit(), "Rex sits")
+
+# A field hides a method with the same name, even once the call is cached.
+class Door
+    fn open()
+        return "method"
+door = Door()
+results = []
+for i in 1 to 4
+    if i == 3
+        door.open = () => "field"
+    results.add(door.open())
+check(results, ["method", "method", "field", "field"])
+check(Door().open(), "method")

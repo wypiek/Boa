@@ -1,0 +1,3 @@
+# A program may have the same name as the library it uses.
+use random
+say random.whole(4, 4)

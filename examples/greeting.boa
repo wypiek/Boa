@@ -1,0 +1,12 @@
+# Asking questions and making choices.
+
+name = ask "What's your name? "
+age = ask_number("How old are you? ")
+
+say "Hello, {name}!"
+if age < 13
+    say "You'll be a teenager in {13 - age} years."
+else if age < 20
+    say "You're a teenager."
+else
+    say "You were a teenager {age - 19} years ago."

@@ -1,0 +1,52 @@
+# stats - making sense of a list of numbers
+#
+#     use stats
+#     say stats.average([3, 4, 8])
+
+use math
+
+fn average(numbers)
+    _check(numbers)
+    return sum(numbers) / len(numbers)
+
+# The one in the middle once they are in order.
+fn median(numbers)
+    _check(numbers)
+    ordered = numbers.sorted()
+    middle = len(ordered) // 2
+    if len(ordered) % 2 == 1
+        return ordered[middle]
+    return (ordered[middle - 1] + ordered[middle]) / 2
+
+# The one that appears most often.
+fn most_common(items)
+    _check(items)
+    counts = items.tally()
+    return max(counts.pairs().map(pair => _Count(pair[0], pair[1]))).item
+
+class _Count(item, times)
+    fn <(other)
+        return self.times < other.times
+
+# How far numbers usually are from the average.
+fn spread(numbers)
+    return math.sqrt(variance(numbers))
+
+fn variance(numbers)
+    middle = average(numbers)
+    return average([(n - middle) ** 2 for n in numbers])
+
+# The number that `percent` of the others are below.
+fn percentile(numbers, percent)
+    _check(numbers)
+    if not (0 <= percent <= 100)
+        fail ValueError("A percentile is a number from 0 to 100.")
+    ordered = numbers.sorted()
+    at = (len(ordered) - 1) * percent / 100
+    low = math.floor(at)
+    high = math.ceil(at)
+    return ordered[low] + (ordered[high] - ordered[low]) * (at - low)
+
+fn _check(numbers)
+    if len(numbers) == 0
+        fail ValueError("There are no numbers to work with.")

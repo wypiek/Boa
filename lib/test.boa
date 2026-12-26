@@ -1,0 +1,54 @@
+# test - making sure a program does what it should
+#
+#     use test: check, check_fails
+#     check(1 + 1, 2)
+#     check_fails(() => number("cat"), ValueError)
+#
+# `boa test` runs every file in the tests folder.
+
+_passed = 0
+_failed = 0
+
+# Is this value what it should be? With one value: is it yes?
+fn check(got, wanted = yes)
+    outer _passed
+    if got == wanted and (got is bool) == (wanted is bool)
+        _passed += 1
+    else
+        _problem("Expected {_show(wanted)}, but got {_show(got)}.")
+
+# Does doing this fail, with this kind of error, and saying this?
+fn check_fails(action, kind = Error, saying = "")
+    outer _passed
+    try
+        action()
+    catch err
+        if err is not kind
+            _problem("Expected a {kind}, but got a {type(err)}: {err}")
+        else if saying not in "{err}"
+            _problem("Expected an error saying \"{saying}\", but it said: {err}")
+        else
+            _passed += 1
+        return
+    _problem("Expected this to fail with a {kind}, but it didn't.")
+
+fn _problem(message)
+    outer _failed
+    _failed += 1
+    try
+        fail CheckError(message)
+    catch err
+        say "✗ {err.file}, line {err.line}: {message}"
+
+fn _show(value)
+    # A list shows its items the way they are written in a program.
+    return "{[value]}"[1 to -2]
+
+fn counts()
+    return {passed: _passed, failed: _failed}
+
+fn summary()
+    total = _passed + _failed
+    if _failed == 0
+        return "All {total} checks passed." if total != 1 else "1 check passed."
+    return "{_failed} of {total} checks failed."

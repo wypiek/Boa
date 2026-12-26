@@ -1,0 +1,24 @@
+# boa - Boa programs that work on Boa programs
+#
+#     use boa
+#     say boa.version
+#     say boa.problem("say 1 +")
+
+use _core
+use _core: version
+
+# What is wrong with a program, or none. It is not run.
+fn problem(source, name = "program")
+    try
+        _core.check(source, name)
+        return none
+    catch err is SyntaxError
+        return err
+
+# Runs a piece of a program and gives back the value of its last line.
+fn run(source)
+    return _core.run(_core.session("<text>"), source)
+
+# The names of all the libraries that come with Boa.
+fn libraries()
+    return _core.libraries().sorted()

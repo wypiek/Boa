@@ -1,0 +1,30 @@
+# Conway's Game of Life: a tiny world where cells live and die.
+
+use time
+
+width = 20
+height = 8
+
+fn next_world(world)
+    # Count how many live neighbours every spot has.
+    counts = {}
+    for cell in world
+        x, y = cell.split(",").map(number)
+        for dx in -1 to 1
+            for dy in -1 to 1
+                if dx != 0 or dy != 0
+                    spot = "{x + dx},{y + dy}"
+                    counts[spot] = counts.get(spot, 0) + 1
+    return counts.filter((spot, count) => count == 3 or (count == 2 and spot in world))
+
+fn draw(world)
+    for y in 0 to height - 1
+        say ["#" if "{x},{y}" in world else "." for x in 0 to width - 1].join()
+    say
+
+# A glider, which travels across the world as it goes.
+world = {"1,0": yes, "2,1": yes, "0,2": yes, "1,2": yes, "2,2": yes}
+repeat 4
+    draw(world)
+    world = next_world(world)
+    time.wait(0.1)

@@ -1,0 +1,45 @@
+# bits - working with the ones and zeros inside whole numbers
+#
+#     use bits
+#     say bits.binary(10)
+
+use _bits: both, either, differ, left, right
+
+# both(0b1100, 0b1010) is 0b1000: the ones that are in both numbers.
+# either(...) keeps ones from either number, differ(...) from just one.
+# left(1, 3) moves the ones 3 places to the left, and right(...) back.
+
+fn binary(n)
+    return in_base(n, 2)
+
+fn hex(n)
+    return in_base(n, 16)
+
+# Writes a whole number in any base from 2 to 36.
+fn in_base(n, base)
+    if not (2 <= base <= 36) or n % 1 != 0
+        fail ValueError("in_base() needs a whole number, and a base from 2 to 36.")
+    if n < 0
+        return "-" + in_base(-n, base)
+    digits = []
+    repeat
+        digits.add("0123456789abcdefghijklmnopqrstuvwxyz"[n % base])
+        n //= base
+        if n == 0
+            return digits.reverse().join()
+
+# Reads one back: from_base("ff", 16) is 255
+fn from_base(source, base)
+    total = 0
+    digits = source.lower().trim_start("-")
+    if digits == ""
+        fail ValueError("from_base() needs some digits.")
+    for c in digits
+        digit = "0123456789abcdefghijklmnopqrstuvwxyz".find(c)
+        if digit is none or digit >= base
+            fail ValueError("\"{c}\" isn't a digit in base {base}.")
+        total = total * base + digit
+    return -total if source.starts_with("-") else total
+
+fn count_ones(n)
+    return binary(abs(n)).count("1")

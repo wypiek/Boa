@@ -1,0 +1,24 @@
+# Classes: making your own kinds of things.
+
+class Pet(name, sound)
+    hunger = 5
+
+    fn speak()
+        say "{self.name} says {self.sound}!"
+
+    fn feed(food)
+        self.hunger -= 1
+        say "{self.name} eats the {food}. Hunger: {self.hunger}"
+
+class Dog(name) is Pet(name, "woof")
+    fn fetch(thing)
+        say "{self.name} brings back the {thing}."
+
+rex = Dog("Rex")
+rex.speak()
+rex.feed("bone")
+rex.fetch("stick")
+
+pets = [rex, Pet("Tom", "meow"), Pet("Io", "moo")]
+for pet in pets.sorted(p => p.name)
+    pet.speak()
